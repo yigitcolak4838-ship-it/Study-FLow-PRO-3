@@ -1,0 +1,504 @@
+package com.studyflow.pro
+
+import android.os.Bundle
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Bg = Color(0xFF0B0912)
+private val Panel = Color(0xFF191423)
+private val Purple = Color(0xFF9B72FF)
+private val White = Color(0xFFF8F5FF)
+private val Muted = Color(0xFFAAA2B9)
+private val Green = Color(0xFF70D6AE)
+
+data class Task(val title: String, val done: Boolean = false)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { StudyFlow(this) }
+    }
+}
+
+@Composable
+fun StudyFlow(context: Context) {
+    val prefs = remember {
+        context.getSharedPreferences("studyflow", Context.MODE_PRIVATE)
+    }
+
+    var page by remember { mutableStateOf("Ana Sayfa") }
+    var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
+    var tasks by remember { mutableStateOf(loadTasks(prefs)) }
+    var showAdd by remember { mutableStateOf(false) }
+    var newTask by remember { mutableStateOf("") }
+    var seconds by remember { mutableIntStateOf(1500) }
+    var running by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("Odaklanma") }
+
+    LaunchedEffect(running) {
+        while (running && seconds > 0) {
+            delay(1000)
+            seconds--
+        }
+        if (seconds == 0) running = false
+    }
+
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Purple,
+            background = Bg,
+            surface = Panel,
+            onSurface = White
+        )
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF211632), Bg)
+                    )
+                )
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(43.dp)
+                        .background(Purple, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("S", color = White, fontSize = 25.sp,
+                        fontWeight = FontWeight.Black)
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column(Modifier.weight(1f)) {
+                    Text("STUDYFLOW PRO", color = White,
+                        fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    Text("VERSION 3.0", color = Muted, fontSize = 10.sp)
+                }
+
+                Text("✦ $xp XP", color = Purple,
+                    fontWeight = FontWeight.Bold)
+            }
+
+            when (page) {
+                "Ana Sayfa" -> {
+                    Home(tasks, xp, Modifier.weight(1f)) {
+                        page = it
+                    }
+                }
+
+                "Görevler" -> {
+                    Column(
+                        Modifier.weight(1f).padding(18.dp)
+                    ) {
+                        Heading("Görevler", "Planla ve başarıya ulaş")
+
+                        Button(
+                            onClick = { showAdd = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("+ Yeni görev")
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            itemsIndexed(tasks) { index, task ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Panel,
+                                            RoundedCornerShape(15.dp)
+                                        )
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = task.done,
+                                        onCheckedChange = {
+                                            val wasDone = tasks[index].done
+                                            tasks = tasks.toMutableList().also {
+                                                it[index] = task.copy(done = !wasDone)
+                                            }
+                                            if (!wasDone) xp += 10
+
+                                            prefs.edit()
+                                                .putInt("xp", xp)
+                                                .putString("tasks", saveTasks(tasks))
+                                                .apply()
+                                        }
+                                    )
+
+                                    Text(
+                                        task.title,
+                                        Modifier.weight(1f),
+                                        color = if (task.done) Muted else White
+                                    )
+
+                                    if (task.done) {
+                                        Text("+10 XP", color = Green,
+                                            fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                "Odak" -> {
+                    Column(
+                        Modifier.weight(1f).padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Heading("Odak modu", "Dikkatini çalışmalarına ver")
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Odaklanma", "Mola").forEach {
+                                FilterChip(
+                                    selected = mode == it,
+                                    onClick = {
+                                        mode = it
+                                        running = false
+                                        seconds = if (it == "Mola") 300 else 1500
+                                    },
+                                    label = { Text(it) }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(45.dp))
+
+                        Box(
+                            Modifier
+                                .size(240.dp)
+                                .background(Panel, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(mode.uppercase(), color = Purple)
+                                Text(
+                                    "%02d:%02d".format(seconds / 60, seconds % 60),
+                                    color = White,
+                                    fontSize = 48.sp
+                                )
+                                Text(
+                                    if (running) "Seans devam ediyor"
+                                    else "Başlamaya hazır",
+                                    color = Muted
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(30.dp))
+
+                        Button(
+                            onClick = { running = !running },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (running) "Duraklat" else "Başlat")
+                        }
+
+                        TextButton(onClick = {
+                            running = false
+                            seconds = if (mode == "Mola") 300 else 1500
+                        }) {
+                            Text("Sıfırla", color = Muted)
+                        }
+                    }
+                }
+
+                "Plan" -> {
+                    Column(Modifier.weight(1f).padding(20.dp)) {
+                        Heading("Ders programı", "Haftanı düzenle")
+                        CardBox {
+                            Text("Haftalık planın", color = White,
+                                fontSize = 18.sp)
+                            Text("Ders programı alanı", color = Muted)
+                        }
+                    }
+                }
+
+                "Kütüphane" -> {
+                    Column(Modifier.weight(1f).padding(20.dp)) {
+                        Heading("Kütüphanem", "Çalışma kaynakların")
+                        CardBox {
+                            Text("PDF ve notlar", color = White,
+                                fontSize = 18.sp)
+                            Text("Dosya yönetimi alanı", color = Muted)
+                        }
+                    }
+                }
+
+                else -> {
+                    Column(Modifier.weight(1f).padding(20.dp)) {
+                        Heading("Profilim", "Gelişimini takip et")
+                        CardBox {
+                            Text("Seviye ${xp / 100 + 1}",
+                                color = White, fontSize = 22.sp)
+                            Text("$xp XP", color = Purple)
+                            Text(
+                                "${tasks.count { it.done }} görev tamamlandı",
+                                color = Muted
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF100D18))
+                    .padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                listOf(
+                    "Ana Sayfa", "Plan", "Görevler",
+                    "Odak", "Kütüphane", "Profil"
+                ).forEach {
+                    Column(
+                        Modifier
+                            .clickable { page = it }
+                            .padding(horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            when (it) {
+                                "Ana Sayfa" -> "⌂"
+                                "Plan" -> "▦"
+                                "Görevler" -> "✓"
+                                "Odak" -> "◷"
+                                "Kütüphane" -> "▤"
+                                else -> "◎"
+                            },
+                            color = if (page == it) Purple else Muted,
+                            fontSize = 20.sp
+                        )
+                        Text(
+                            it,
+                            color = if (page == it) Purple else Muted,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showAdd) {
+            AlertDialog(
+                onDismissRequest = { showAdd = false },
+                title = { Text("Yeni görev") },
+                text = {
+                    OutlinedTextField(
+                        value = newTask,
+                        onValueChange = { newTask = it },
+                        label = { Text("Görev adı") }
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (newTask.isNotBlank()) {
+                            tasks = tasks + Task(newTask.trim())
+                            prefs.edit()
+                                .putString("tasks", saveTasks(tasks))
+                                .apply()
+                        }
+                        newTask = ""
+                        showAdd = false
+                    }) {
+                        Text("Ekle")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showAdd = false
+                    }) {
+                        Text("Vazgeç")
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun Home(
+    tasks: List<Task>,
+    xp: Int,
+    modifier: Modifier = Modifier,
+    navigate: (String) -> Unit
+) {
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
+        item {
+            Text(
+                "Hoş geldin 👋",
+                color = White,
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Bugün hedeflerine bir adım daha yaklaş.",
+                color = Muted
+            )
+        }
+
+        item {
+            CardBox {
+                Text("BUGÜNÜN HEDEFİ", color = Purple, fontSize = 11.sp)
+                Text(
+                    "Ritmini yakala.",
+                    color = White,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "${tasks.count { it.done }} / ${tasks.size} görev tamamlandı",
+                    color = Muted
+                )
+                LinearProgressIndicator(
+                    progress = {
+                        if (tasks.isEmpty()) 0f
+                        else tasks.count { it.done }.toFloat() / tasks.size
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Purple
+                )
+            }
+        }
+
+        item {
+            Text(
+                "Hızlı erişim",
+                color = White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        items(listOf("Görevler", "Odak", "Plan", "Kütüphane")) {
+            CardBox {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { navigate(it) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        it,
+                        color = White,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 17.sp
+                    )
+                    Text("›", color = Purple, fontSize = 25.sp)
+                }
+            }
+        }
+
+        item {
+            CardBox {
+                Text("✦ $xp XP", color = Purple, fontSize = 20.sp)
+                Text("Her gün biraz daha ileri!", color = Muted)
+            }
+        }
+    }
+}
+
+@Composable
+fun Heading(title: String, subtitle: String) {
+    Column(Modifier.padding(bottom = 18.dp)) {
+        Text(
+            title,
+            color = White,
+            fontSize = 25.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(subtitle, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun CardBox(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(19.dp)
+    ) {
+        Column(
+            Modifier.padding(18.dp),
+            content = content
+        )
+    }
+}
+
+fun saveTasks(tasks: List<Task>): String {
+    val array = JSONArray()
+    tasks.forEach {
+        array.put(
+            JSONObject()
+                .put("title", it.title)
+                .put("done", it.done)
+        )
+    }
+    return array.toString()
+}
+
+fun loadTasks(prefs: android.content.SharedPreferences): List<Task> {
+    val raw = prefs.getString("tasks", null)
+
+    if (raw == null) {
+        return listOf(
+            Task("Bugünün hedefini belirle"),
+            Task("Matematik tekrarı yap"),
+            Task("20 dakika kitap oku")
+        )
+    }
+
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map {
+            val obj = array.getJSONObject(it)
+            Task(
+                obj.getString("title"),
+                obj.getBoolean("done")
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}

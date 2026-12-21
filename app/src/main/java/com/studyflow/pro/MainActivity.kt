@@ -1,504 +1,469 @@
 package com.studyflow.pro
 
-import android.os.Bundle
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 private val Bg = Color(0xFF0B0912)
 private val Panel = Color(0xFF191423)
-private val Purple = Color(0xFF9B72FF)
+private val Panel2 = Color(0xFF241B33)
+private val Purple = Color(0xFFAA86FF)
 private val White = Color(0xFFF8F5FF)
 private val Muted = Color(0xFFAAA2B9)
 private val Green = Color(0xFF70D6AE)
+private val Pink = Color(0xFFFF91B5)
 
-data class Task(val title: String, val done: Boolean = false)
+data class StudyTask(val title: String, val done: Boolean = false)
+data class Lesson(val day: String, val time: String, val subject: String)
+data class StudyFile(val name: String, val uri: String)
+data class StudySession(val date: String, val minutes: Int)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { StudyFlow(this) }
+        setContent { StudyFlowApp(this) }
     }
 }
 
 @Composable
-fun StudyFlow(context: Context) {
-    val prefs = remember {
-        context.getSharedPreferences("studyflow", Context.MODE_PRIVATE)
+private fun StudyFlowApp(context: Context) {
+    val prefs = remember { context.getSharedPreferences("studyflow_v4", Context.MODE_PRIVATE) }
+    var page by remember { mutableStateOf("Ana Sayfa") }
+    var tasks by remember { mutableStateOf(readTasks(prefs)) }
+    var lessons by remember { mutableStateOf(readLessons(prefs)) }
+    var files by remember { mutableStateOf(readFiles(prefs)) }
+    var sessions by remember { mutableStateOf(readSessions(prefs)) }
+    var profileName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
+    var targetMinutes by remember { mutableIntStateOf(prefs.getInt("target_minutes", 120)) }
+    var timerMinutes by remember { mutableStateOf(prefs.getInt("timer_minutes", 25).toString()) }
+    var secondsLeft by remember { mutableIntStateOf(prefs.getInt("timer_minutes", 25) * 60) }
+    var running by remember { mutableStateOf(false) }
+    var showTaskDialog by remember { mutableStateOf(false) }
+    var showLessonDialog by remember { mutableStateOf(false) }
+    var newTask by remember { mutableStateOf("") }
+    var lessonSubject by remember { mutableStateOf("") }
+    var lessonTime by remember { mutableStateOf("09:00") }
+    var lessonDay by remember { mutableStateOf("Pazartesi") }
+    var selectedFile by remember { mutableStateOf<StudyFile?>(null) }
+
+    fun persistTasks(value: List<StudyTask>) {
+        tasks = value
+        prefs.edit().putString("tasks", writeTasks(value)).apply()
+    }
+    fun persistLessons(value: List<Lesson>) {
+        lessons = value
+        prefs.edit().putString("lessons", writeLessons(value)).apply()
+    }
+    fun persistFiles(value: List<StudyFile>) {
+        files = value
+        prefs.edit().putString("files", writeFiles(value)).apply()
+    }
+    fun persistSessions(value: List<StudySession>) {
+        sessions = value
+        prefs.edit().putString("sessions", writeSessions(value)).apply()
     }
 
-    var page by remember { mutableStateOf("Ana Sayfa") }
-    var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
-    var tasks by remember { mutableStateOf(loadTasks(prefs)) }
-    var showAdd by remember { mutableStateOf(false) }
-    var newTask by remember { mutableStateOf("") }
-    var seconds by remember { mutableIntStateOf(1500) }
-    var running by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf("Odaklanma") }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            val name = queryDisplayName(context, uri) ?: "PDF belgesi"
+            if (files.none { it.uri == uri.toString() }) persistFiles(files + StudyFile(name, uri.toString()))
+        }
+    }
 
     LaunchedEffect(running) {
-        while (running && seconds > 0) {
+        while (running && secondsLeft > 0) {
             delay(1000)
-            seconds--
+            secondsLeft = (secondsLeft - 1).coerceAtLeast(0)
         }
-        if (seconds == 0) running = false
+        if (running && secondsLeft == 0) {
+            running = false
+            val updated = sessions + StudySession(LocalDate.now().toString(), timerMinutes.toIntOrNull() ?: 25)
+            persistSessions(updated)
+        }
     }
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Purple,
-            background = Bg,
-            surface = Panel,
-            onSurface = White
-        )
-    ) {
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Purple, secondary = Pink, background = Bg, surface = Panel,
+        onSurface = White, onBackground = White
+    )) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF211632), Bg)
-                    )
-                )
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF241832), Bg)))
         ) {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier
-                        .size(43.dp)
-                        .background(Purple, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("S", color = White, fontSize = 25.sp,
-                        fontWeight = FontWeight.Black)
+                Box(Modifier.size(44.dp).background(Brush.linearGradient(listOf(Purple, Color(0xFF7045C7))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Text("S", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 }
-
                 Spacer(Modifier.width(12.dp))
-
                 Column(Modifier.weight(1f)) {
-                    Text("STUDYFLOW PRO", color = White,
-                        fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                    Text("VERSION 3.0", color = Muted, fontSize = 10.sp)
+                    Text("STUDYFLOW", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = 1.4.sp)
+                    Text("PRO 4.0  •  STUDY SMARTER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
                 }
-
-                Text("✦ $xp XP", color = Purple,
-                    fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("🔥 ${currentStreak(sessions)} gün", color = Pink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("çalışma serisi", color = Muted, fontSize = 9.sp)
+                }
             }
 
             when (page) {
-                "Ana Sayfa" -> {
-                    Home(tasks, xp, Modifier.weight(1f)) {
-                        page = it
-                    }
-                }
-
-                "Görevler" -> {
-                    Column(
-                        Modifier.weight(1f).padding(18.dp)
-                    ) {
-                        Heading("Görevler", "Planla ve başarıya ulaş")
-
-                        Button(
-                            onClick = { showAdd = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("+ Yeni görev")
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(9.dp)
-                        ) {
-                            itemsIndexed(tasks) { index, task ->
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            Panel,
-                                            RoundedCornerShape(15.dp)
-                                        )
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = task.done,
-                                        onCheckedChange = {
-                                            val wasDone = tasks[index].done
-                                            tasks = tasks.toMutableList().also {
-                                                it[index] = task.copy(done = !wasDone)
-                                            }
-                                            if (!wasDone) xp += 10
-
-                                            prefs.edit()
-                                                .putInt("xp", xp)
-                                                .putString("tasks", saveTasks(tasks))
-                                                .apply()
-                                        }
-                                    )
-
-                                    Text(
-                                        task.title,
-                                        Modifier.weight(1f),
-                                        color = if (task.done) Muted else White
-                                    )
-
-                                    if (task.done) {
-                                        Text("+10 XP", color = Green,
-                                            fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                "Odak" -> {
-                    Column(
-                        Modifier.weight(1f).padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Heading("Odak modu", "Dikkatini çalışmalarına ver")
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Odaklanma", "Mola").forEach {
-                                FilterChip(
-                                    selected = mode == it,
-                                    onClick = {
-                                        mode = it
-                                        running = false
-                                        seconds = if (it == "Mola") 300 else 1500
-                                    },
-                                    label = { Text(it) }
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(45.dp))
-
-                        Box(
-                            Modifier
-                                .size(240.dp)
-                                .background(Panel, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(mode.uppercase(), color = Purple)
-                                Text(
-                                    "%02d:%02d".format(seconds / 60, seconds % 60),
-                                    color = White,
-                                    fontSize = 48.sp
-                                )
-                                Text(
-                                    if (running) "Seans devam ediyor"
-                                    else "Başlamaya hazır",
-                                    color = Muted
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(30.dp))
-
-                        Button(
-                            onClick = { running = !running },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (running) "Duraklat" else "Başlat")
-                        }
-
-                        TextButton(onClick = {
-                            running = false
-                            seconds = if (mode == "Mola") 300 else 1500
-                        }) {
-                            Text("Sıfırla", color = Muted)
-                        }
-                    }
-                }
-
-                "Plan" -> {
-                    Column(Modifier.weight(1f).padding(20.dp)) {
-                        Heading("Ders programı", "Haftanı düzenle")
-                        CardBox {
-                            Text("Haftalık planın", color = White,
-                                fontSize = 18.sp)
-                            Text("Ders programı alanı", color = Muted)
-                        }
-                    }
-                }
-
-                "Kütüphane" -> {
-                    Column(Modifier.weight(1f).padding(20.dp)) {
-                        Heading("Kütüphanem", "Çalışma kaynakların")
-                        CardBox {
-                            Text("PDF ve notlar", color = White,
-                                fontSize = 18.sp)
-                            Text("Dosya yönetimi alanı", color = Muted)
-                        }
-                    }
-                }
-
-                else -> {
-                    Column(Modifier.weight(1f).padding(20.dp)) {
-                        Heading("Profilim", "Gelişimini takip et")
-                        CardBox {
-                            Text("Seviye ${xp / 100 + 1}",
-                                color = White, fontSize = 22.sp)
-                            Text("$xp XP", color = Purple)
-                            Text(
-                                "${tasks.count { it.done }} görev tamamlandı",
-                                color = Muted
-                            )
-                        }
-                    }
-                }
+                "Ana Sayfa" -> HomeScreen(profileName, tasks, sessions, targetMinutes, Modifier.weight(1f)) { page = it }
+                "Görevler" -> TasksScreen(tasks, { showTaskDialog = true }, { index, checked ->
+                    val changed = tasks.toMutableList()
+                    changed[index] = changed[index].copy(done = checked)
+                    persistTasks(changed)
+                }, { index -> persistTasks(tasks.filterIndexed { i, _ -> i != index }) }, Modifier.weight(1f))
+                "Odak" -> FocusScreen(timerMinutes, { timerMinutes = it.filter(Char::isDigit).take(3) }, secondsLeft, running,
+                    { if (!running) { val mins = (timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180); timerMinutes = mins.toString(); secondsLeft = mins * 60; prefs.edit().putInt("timer_minutes", mins).apply(); running = true } },
+                    { running = false }, { running = false; secondsLeft = ((timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180)) * 60 }, Modifier.weight(1f))
+                "Plan" -> ScheduleScreen(lessons, { showLessonDialog = true }, { index -> persistLessons(lessons.filterIndexed { i, _ -> i != index }) }, Modifier.weight(1f))
+                "Kütüphane" -> LibraryScreen(files, { pdfPicker.launch(arrayOf("application/pdf")) }, { selectedFile = it }, { file -> persistFiles(files.filterNot { it.uri == file.uri }) }, Modifier.weight(1f))
+                "İstatistik" -> StatsScreen(sessions, targetMinutes, { targetMinutes = it; prefs.edit().putInt("target_minutes", it).apply() }, Modifier.weight(1f))
+                else -> ProfileScreen(profileName, { profileName = it }, { prefs.edit().putString("profile_name", it).apply() }, currentStreak(sessions), sessions.sumOf { it.minutes }, tasks.count { it.done }, Modifier.weight(1f))
             }
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF100D18))
-                    .padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                listOf(
-                    "Ana Sayfa", "Plan", "Görevler",
-                    "Odak", "Kütüphane", "Profil"
-                ).forEach {
-                    Column(
-                        Modifier
-                            .clickable { page = it }
-                            .padding(horizontal = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            when (it) {
-                                "Ana Sayfa" -> "⌂"
-                                "Plan" -> "▦"
-                                "Görevler" -> "✓"
-                                "Odak" -> "◷"
-                                "Kütüphane" -> "▤"
-                                else -> "◎"
-                            },
-                            color = if (page == it) Purple else Muted,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            it,
-                            color = if (page == it) Purple else Muted,
-                            fontSize = 9.sp
-                        )
-                    }
-                }
-            }
+            NavigationBar(page) { page = it }
         }
 
-        if (showAdd) {
+        if (showTaskDialog) {
             AlertDialog(
-                onDismissRequest = { showAdd = false },
+                onDismissRequest = { showTaskDialog = false },
                 title = { Text("Yeni görev") },
+                text = { OutlinedTextField(value = newTask, onValueChange = { newTask = it }, label = { Text("Görev adı") }, singleLine = true) },
+                confirmButton = { TextButton(onClick = { if (newTask.isNotBlank()) persistTasks(tasks + StudyTask(newTask.trim())); newTask = ""; showTaskDialog = false }) { Text("Ekle") } },
+                dismissButton = { TextButton(onClick = { showTaskDialog = false }) { Text("Vazgeç") } }
+            )
+        }
+        if (showLessonDialog) {
+            AlertDialog(
+                onDismissRequest = { showLessonDialog = false },
+                title = { Text("Programa ders ekle") },
                 text = {
-                    OutlinedTextField(
-                        value = newTask,
-                        onValueChange = { newTask = it },
-                        label = { Text("Görev adı") }
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        if (newTask.isNotBlank()) {
-                            tasks = tasks + Task(newTask.trim())
-                            prefs.edit()
-                                .putString("tasks", saveTasks(tasks))
-                                .apply()
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = lessonSubject, onValueChange = { lessonSubject = it }, label = { Text("Ders / etkinlik") }, singleLine = true)
+                        OutlinedTextField(value = lessonTime, onValueChange = { lessonTime = it }, label = { Text("Saat (örn. 10:30)") }, singleLine = true)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar").forEach {
+                                FilterChip(selected = lessonDay == it, onClick = { lessonDay = it }, label = { Text(it.take(3)) })
+                            }
                         }
-                        newTask = ""
-                        showAdd = false
-                    }) {
-                        Text("Ekle")
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = {
-                        showAdd = false
-                    }) {
-                        Text("Vazgeç")
+                confirmButton = { TextButton(onClick = { if (lessonSubject.isNotBlank() && lessonTime.matches(Regex("\\d{1,2}:\\d{2}"))) persistLessons(lessons + Lesson(lessonDay, lessonTime, lessonSubject.trim())); lessonSubject = ""; showLessonDialog = false }) { Text("Kaydet") } },
+                dismissButton = { TextButton(onClick = { showLessonDialog = false }) { Text("İptal") } }
+            )
+        }
+        selectedFile?.let { file ->
+            AlertDialog(onDismissRequest = { selectedFile = null }, title = { Text(file.name) },
+                text = { Text("PDF dosyası kütüphanene eklendi. Açmak için aşağıdaki düğmeye dokun.") },
+                confirmButton = { TextButton(onClick = { openPdf(context, file); selectedFile = null }) { Text("PDF'yi aç") } },
+                dismissButton = { TextButton(onClick = { selectedFile = null }) { Text("Kapat") } })
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<StudySession>, target: Int, modifier: Modifier, navigate: (String) -> Unit) {
+    val today = LocalDate.now().toString()
+    val todayMinutes = sessions.filter { it.date == today }.sumOf { it.minutes }
+    LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        item {
+            Text(if (name.isBlank()) "Bugün nasılsın? 👋" else "Merhaba, $name 👋", color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Bugün küçük bir adım, yarın büyük bir başarı.", color = Muted, fontSize = 13.sp)
+        }
+        item {
+            CardBox {
+                Text("BUGÜNÜN İLERLEMESİ", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("${todayMinutes} dk", color = White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text("Günlük hedef: $target dakika", color = Muted, fontSize = 12.sp)
+                LinearProgressIndicator(progress = (todayMinutes.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().height(7.dp), color = Purple, trackColor = Panel2)
+                Text("${tasks.count { it.done }} / ${tasks.size} görev tamamlandı", color = Muted, fontSize = 12.sp)
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MetricCard("🔥", "${currentStreak(sessions)} gün", "Günlük seri", Modifier.weight(1f))
+                MetricCard("⏱", "${sessions.sumOf { it.minutes }} dk", "Toplam odak", Modifier.weight(1f))
+            }
+        }
+        item { Text("Hızlı erişim", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        items(listOf("Odak", "Görevler", "Plan", "Kütüphane", "İstatistik")) { destination ->
+            CardBox {
+                Row(Modifier.fillMaxWidth().clickable { navigate(destination) }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(when (destination) { "Odak" -> "◷"; "Görevler" -> "✓"; "Plan" -> "▦"; "Kütüphane" -> "▤"; else -> "▥" }, color = Purple, fontSize = 22.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(destination, color = White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("›", color = Muted, fontSize = 24.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksScreen(tasks: List<StudyTask>, add: () -> Unit, toggle: (Int, Boolean) -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
+    Column(modifier.padding(20.dp)) {
+        ScreenHeading("Görevler", "Yapılacaklarını düzenle ve tamamla")
+        Button(onClick = add, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("+ Yeni görev") }
+        Spacer(Modifier.height(12.dp))
+        if (tasks.isEmpty()) EmptyState("Henüz görev yok", "Yeni görev ekleyerek başlayabilirsin.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(tasks.size) { index ->
+                val task = tasks[index]
+                CardBox {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = task.done, onCheckedChange = { toggle(index, it) })
+                        Text(task.title, modifier = Modifier.weight(1f), color = if (task.done) Muted else White, textDecoration = if (task.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                        TextButton(onClick = { delete(index) }) { Text("Sil", color = Pink) }
                     }
                 }
-            )
+            }
         }
     }
 }
 
 @Composable
-fun Home(
-    tasks: List<Task>,
-    xp: Int,
-    modifier: Modifier = Modifier,
-    navigate: (String) -> Unit
-) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
-    ) {
-        item {
-            Text(
-                "Hoş geldin 👋",
-                color = White,
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "Bugün hedeflerine bir adım daha yaklaş.",
-                color = Muted
-            )
-        }
-
-        item {
-            CardBox {
-                Text("BUGÜNÜN HEDEFİ", color = Purple, fontSize = 11.sp)
-                Text(
-                    "Ritmini yakala.",
-                    color = White,
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "${tasks.count { it.done }} / ${tasks.size} görev tamamlandı",
-                    color = Muted
-                )
-                LinearProgressIndicator(
-                    progress = {
-                        if (tasks.isEmpty()) 0f
-                        else tasks.count { it.done }.toFloat() / tasks.size
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Purple
-                )
+private fun FocusScreen(minutes: String, onMinutes: (String) -> Unit, seconds: Int, running: Boolean, start: () -> Unit, pause: () -> Unit, reset: () -> Unit, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ScreenHeading("Odak modu", "Süreni belirle, dikkatini topla")
+        OutlinedTextField(value = minutes, onValueChange = onMinutes, label = { Text("Odak süresi (dakika)") }, singleLine = true, enabled = !running)
+        Spacer(Modifier.height(28.dp))
+        Box(Modifier.size(250.dp).background(Brush.radialGradient(listOf(Panel2, Panel)), CircleShape), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("ODAKLANMA", color = Purple, fontSize = 11.sp, letterSpacing = 2.sp)
+                Text("%02d:%02d".format(seconds / 60, seconds % 60), color = White, fontSize = 48.sp, fontWeight = FontWeight.Light)
+                Text(if (running) "Seans devam ediyor" else "Hazır olduğunda başla", color = Muted, fontSize = 11.sp)
             }
         }
+        Spacer(Modifier.height(25.dp))
+        Button(onClick = if (running) pause else start, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(if (running) "Duraklat" else "Başlat") }
+        TextButton(onClick = reset) { Text("Sıfırla", color = Muted) }
+        Text("1–180 dakika arasında özel süre seçebilirsin.", color = Muted, fontSize = 11.sp)
+    }
+}
 
-        item {
-            Text(
-                "Hızlı erişim",
-                color = White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        items(listOf("Görevler", "Odak", "Plan", "Kütüphane")) {
-            CardBox {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { navigate(it) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        it,
-                        color = White,
-                        modifier = Modifier.weight(1f),
-                        fontSize = 17.sp
-                    )
-                    Text("›", color = Purple, fontSize = 25.sp)
+@Composable
+private fun ScheduleScreen(lessons: List<Lesson>, add: () -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
+    Column(modifier.padding(20.dp)) {
+        ScreenHeading("Ders programı", "Haftalık planını kendin oluştur")
+        Button(onClick = add, modifier = Modifier.fillMaxWidth()) { Text("+ Programa ders ekle") }
+        Spacer(Modifier.height(12.dp))
+        val days = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(days) { day ->
+                val dayLessons = lessons.filter { it.day == day }.sortedBy { it.time }
+                CardBox {
+                    Text(day, color = Purple, fontWeight = FontWeight.Bold)
+                    if (dayLessons.isEmpty()) Text("Henüz plan eklenmedi", color = Muted, fontSize = 12.sp)
+                    dayLessons.forEach { lesson ->
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(lesson.time, color = Green, fontWeight = FontWeight.Bold, modifier = Modifier.width(58.dp))
+                            Text(lesson.subject, color = White, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { delete(lessons.indexOf(lesson)) }) { Text("Sil", color = Pink) }
+                        }
+                    }
                 }
             }
         }
+    }
+}
 
-        item {
-            CardBox {
-                Text("✦ $xp XP", color = Purple, fontSize = 20.sp)
-                Text("Her gün biraz daha ileri!", color = Muted)
+@Composable
+private fun LibraryScreen(files: List<StudyFile>, add: () -> Unit, open: (StudyFile) -> Unit, delete: (StudyFile) -> Unit, modifier: Modifier) {
+    Column(modifier.padding(20.dp)) {
+        ScreenHeading("Kütüphanem", "PDF kaynaklarını tek yerde tut")
+        Button(onClick = add, modifier = Modifier.fillMaxWidth()) { Text("+ PDF içe aktar") }
+        Spacer(Modifier.height(12.dp))
+        if (files.isEmpty()) EmptyState("Kütüphanen boş", "Cihazından PDF dosyası ekleyebilirsin.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            items(files) { file ->
+                CardBox {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("PDF", color = Pink, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.width(12.dp))
+                        Text(file.name, color = White, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        TextButton(onClick = { open(file) }) { Text("Aç") }
+                        TextButton(onClick = { delete(file) }) { Text("Sil", color = Pink) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun Heading(title: String, subtitle: String) {
-    Column(Modifier.padding(bottom = 18.dp)) {
-        Text(
-            title,
-            color = White,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
-        )
+private fun StatsScreen(sessions: List<StudySession>, target: Int, setTarget: (Int) -> Unit, modifier: Modifier) {
+    val today = LocalDate.now().toString()
+    val todayMinutes = sessions.filter { it.date == today }.sumOf { it.minutes }
+    val week = (6 downTo 0).map { LocalDate.now().minusDays(it.toLong()) }
+    Column(modifier.padding(20.dp)) {
+        ScreenHeading("İstatistikler", "Gerçek odak seanslarından hesaplanır")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricCard("⏱", "${sessions.sumOf { it.minutes }} dk", "Toplam çalışma", Modifier.weight(1f))
+            MetricCard("✓", "${sessions.size}", "Tamamlanan seans", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(12.dp))
+        CardBox {
+            Text("Son 7 gün", color = White, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                week.forEach { day ->
+                    val mins = sessions.filter { it.date == day.toString() }.sumOf { it.minutes }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                        Text(if (mins > 0) mins.toString() else "·", color = Muted, fontSize = 9.sp)
+                        Box(Modifier.padding(vertical = 4.dp).width(17.dp).height((mins.coerceAtMost(240) / 4 + 4).dp).background(Purple, RoundedCornerShape(5.dp)))
+                        Text(day.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale("tr")), color = Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+        CardBox {
+            Text("Bugünkü hedef", color = White, fontWeight = FontWeight.Bold)
+            Text("$todayMinutes / $target dakika", color = Purple, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = (todayMinutes.toFloat() / target.coerceAtLeast(1)).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Green)
+            var targetText by remember(target) { mutableStateOf(target.toString()) }
+            OutlinedTextField(value = targetText, onValueChange = { targetText = it.filter(Char::isDigit).take(4) }, label = { Text("Günlük hedef (dk)") }, singleLine = true)
+            TextButton(onClick = { setTarget((targetText.toIntOrNull() ?: target).coerceIn(1, 1440)) }) { Text("Hedefi kaydet") }
+        }
+        Text("Günlük seri: ${currentStreak(sessions)} gün", color = Pink, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ProfileScreen(name: String, onName: (String) -> Unit, save: () -> Unit, streak: Int, totalMinutes: Int, completedTasks: Int, modifier: Modifier) {
+    Column(modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        ScreenHeading("Profilim", "Kişisel çalışma alanın")
+        CardBox {
+            Box(Modifier.size(70.dp).background(Panel2, CircleShape), contentAlignment = Alignment.Center) { Text(if (name.isBlank()) "✦" else name.take(1).uppercase(), color = Purple, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(12.dp))
+            Text("Görünen adın", color = Muted, fontSize = 12.sp)
+            OutlinedTextField(value = name, onValueChange = onName, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Adını yaz") }, singleLine = true)
+            Button(onClick = save, modifier = Modifier.fillMaxWidth()) { Text("Profili kaydet") }
+        }
+        MetricCard("🔥", "$streak gün", "Günlük çalışma serisi", Modifier.fillMaxWidth())
+        MetricCard("⏱", "$totalMinutes dk", "Toplam odak süresi", Modifier.fillMaxWidth())
+        MetricCard("✓", "$completedTasks", "Tamamlanan görev", Modifier.fillMaxWidth())
+        Text("Verilerin bu cihazda saklanır.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
+    val destinations = listOf("Ana Sayfa", "Plan", "Görevler", "Odak", "Kütüphane", "İstatistik", "Profil")
+    Row(Modifier.fillMaxWidth().background(Color(0xFF100D18)).horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        destinations.forEach { item ->
+            Column(Modifier.clickable { onSelect(item) }.padding(horizontal = 9.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(when (item) { "Ana Sayfa" -> "⌂"; "Plan" -> "▦"; "Görevler" -> "✓"; "Odak" -> "◷"; "Kütüphane" -> "▤"; "İstatistik" -> "▥"; else -> "◎" }, color = if (selected == item) Purple else Muted, fontSize = 18.sp)
+                Text(item, color = if (selected == item) Purple else Muted, fontSize = 9.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScreenHeading(title: String, subtitle: String) {
+    Column(Modifier.padding(bottom = 16.dp)) {
+        Text(title, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-fun CardBox(content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(19.dp)
-    ) {
-        Column(
-            Modifier.padding(18.dp),
-            content = content
-        )
+private fun CardBox(content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(19.dp)) {
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 
-fun saveTasks(tasks: List<Task>): String {
-    val array = JSONArray()
-    tasks.forEach {
-        array.put(
-            JSONObject()
-                .put("title", it.title)
-                .put("done", it.done)
-        )
-    }
-    return array.toString()
-}
-
-fun loadTasks(prefs: android.content.SharedPreferences): List<Task> {
-    val raw = prefs.getString("tasks", null)
-
-    if (raw == null) {
-        return listOf(
-            Task("Bugünün hedefini belirle"),
-            Task("Matematik tekrarı yap"),
-            Task("20 dakika kitap oku")
-        )
-    }
-
-    return try {
-        val array = JSONArray(raw)
-        (0 until array.length()).map {
-            val obj = array.getJSONObject(it)
-            Task(
-                obj.getString("title"),
-                obj.getBoolean("done")
-            )
+@Composable
+private fun MetricCard(icon: String, value: String, label: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(icon, fontSize = 19.sp)
+            Text(value, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+            Text(label, color = Muted, fontSize = 10.sp)
         }
-    } catch (_: Exception) {
-        emptyList()
     }
+}
+
+@Composable
+private fun EmptyState(title: String, subtitle: String) {
+    CardBox {
+        Text(title, color = White, fontWeight = FontWeight.Bold)
+        Text(subtitle, color = Muted, fontSize = 12.sp)
+    }
+}
+
+private fun currentStreak(sessions: List<StudySession>): Int {
+    val dates = sessions.map { it.date }.toSet()
+    var cursor = LocalDate.now()
+    if (cursor.toString() !in dates) cursor = cursor.minusDays(1)
+    var count = 0
+    while (cursor.toString() in dates) { count++; cursor = cursor.minusDays(1) }
+    return count
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    return try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (_: Exception) { null }
+}
+
+private fun openPdf(context: Context, file: StudyFile) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(file.uri), "application/pdf")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) { }
+}
+
+private fun writeTasks(items: List<StudyTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("title", it.title).put("done", it.done)) } }.toString()
+private fun readTasks(prefs: android.content.SharedPreferences): List<StudyTask> = readArray(prefs, "tasks") { StudyTask(it.getString("title") ?: "", it.optBoolean("done")) }
+private fun writeLessons(items: List<Lesson>) = JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("time", it.time).put("subject", it.subject)) } }.toString()
+private fun readLessons(prefs: android.content.SharedPreferences): List<Lesson> = readArray(prefs, "lessons") { Lesson(it.getString("day") ?: "Pazartesi", it.getString("time") ?: "09:00", it.getString("subject") ?: "") }
+private fun writeFiles(items: List<StudyFile>) = JSONArray().apply { items.forEach { put(JSONObject().put("name", it.name).put("uri", it.uri)) } }.toString()
+private fun readFiles(prefs: android.content.SharedPreferences): List<StudyFile> = readArray(prefs, "files") { StudyFile(it.getString("name") ?: "PDF", it.getString("uri") ?: "") }
+private fun writeSessions(items: List<StudySession>) = JSONArray().apply { items.forEach { put(JSONObject().put("date", it.date).put("minutes", it.minutes)) } }.toString()
+private fun readSessions(prefs: android.content.SharedPreferences): List<StudySession> = readArray(prefs, "sessions") { StudySession(it.getString("date") ?: "", it.optInt("minutes")) }
+
+private inline fun <T> readArray(prefs: android.content.SharedPreferences, key: String, map: (JSONObject) -> T): List<T> {
+    val raw = prefs.getString(key, null) ?: return emptyList()
+    return try { val array = JSONArray(raw); (0 until array.length()).map { map(array.getJSONObject(it)) } } catch (_: Exception) { emptyList() }
 }

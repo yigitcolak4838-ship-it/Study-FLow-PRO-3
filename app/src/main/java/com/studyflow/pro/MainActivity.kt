@@ -319,7 +319,7 @@ private fun ScheduleScreen(lessons: List<Lesson>, edit: (Lesson) -> Unit, toggle
     val dayLessons = lessons.filter { it.day == selectedDay }.sortedWith(compareBy<Lesson> { it.completed }.thenByDescending { it.priority }.thenBy { it.time })
     val completedCount = dayLessons.count { it.completed }
     val progress = if (dayLessons.isEmpty()) 0f else completedCount.toFloat() / dayLessons.size
-    val conflicts = dayLessons.zipWithNext().filter { (a, b) -> a.endTime.isNotBlank() && a.endTime > b.time }
+    val conflicts = dayLessons.sortedBy { it.time }.zipWithNext().filter { (a, b) -> a.endTime.isNotBlank() && a.endTime > b.time }
     Column(modifier.padding(20.dp)) {
         ScreenHeading("Ders programım", "Haftanı planla, derslerini kolayca yönet")
         CardBox {

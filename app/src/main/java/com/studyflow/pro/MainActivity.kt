@@ -281,14 +281,27 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
 
 @Composable
 private fun TasksScreen(tasks: List<StudyTask>, add: () -> Unit, toggle: (Int, Boolean) -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
+    val orderedTasks = tasks.withIndex().sortedBy { it.value.done }
+    val pendingCount = tasks.count { !it.done }
     Column(modifier.padding(20.dp)) {
-        ScreenHeading("Görevler", "Yapılacaklarını düzenle ve tamamla")
-        Button(onClick = add, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("+ Yeni görev") }
+        ScreenHeading("Görevler", "Önce önemli olanları bitir, ritmini koru")
+        CardBox {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("TAMAMLANMAYI BEKLEYEN", color = Purple, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("${pendingCount} görev", color = White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Text("${tasks.size - pendingCount}/${tasks.size}", color = Green, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = add, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("+ Yeni görev ekle") }
         Spacer(Modifier.height(12.dp))
         if (tasks.isEmpty()) EmptyState("Henüz görev yok", "Yeni görev ekleyerek başlayabilirsin.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            items(tasks.size) { index ->
-                val task = tasks[index]
+            items(orderedTasks.size) { position ->
+                val index = orderedTasks[position].index
+                val task = orderedTasks[position].value
                 CardBox {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = task.done, onCheckedChange = { toggle(index, it) })

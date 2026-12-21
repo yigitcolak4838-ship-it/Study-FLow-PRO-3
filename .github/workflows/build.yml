@@ -1,17 +1,16 @@
-
-name: StudyFlow PRO 3.0 APK Build
+name: StudyFlow PRO 4.0 APK Build
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - studyflow-pro-4.0
 
 jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,6 +32,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: StudyFlow-PRO-3-APK
+          name: StudyFlow-PRO-4.0-APK
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error

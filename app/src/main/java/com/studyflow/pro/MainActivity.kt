@@ -45,7 +45,7 @@ private val Green = Color(0xFF70D6AE)
 private val Pink = Color(0xFFFF91B5)
 
 data class StudyTask(val title: String, val done: Boolean = false)
-data class Lesson(val day: String, val time: String, val subject: String, val endTime: String = "", val teacher: String = "", val room: String = "")
+data class Lesson(val day: String, val time: String, val subject: String, val endTime: String = "", val teacher: String = "", val room: String = "", val completed: Boolean = false, val priority: Boolean = false)
 data class StudyFile(val name: String, val uri: String)
 data class StudySession(val date: String, val minutes: Int)
 
@@ -77,6 +77,7 @@ private fun StudyFlowApp(context: Context) {
     var lessonEndTime by remember { mutableStateOf("09:40") }
     var lessonTeacher by remember { mutableStateOf("") }
     var lessonRoom by remember { mutableStateOf("") }
+    var lessonPriority by remember { mutableStateOf(false) }
     var lessonDay by remember { mutableStateOf("Pazartesi") }
     var editingLessonIndex by remember { mutableStateOf<Int?>(null) }
     var selectedFile by remember { mutableStateOf<StudyFile?>(null) }
@@ -157,10 +158,14 @@ private fun StudyFlowApp(context: Context) {
                     val index = lessons.indexOf(lesson); editingLessonIndex = index
                     lessonSubject = lesson.subject; lessonTime = lesson.time
                     lessonEndTime = lesson.endTime.ifBlank { "09:40" }; lessonTeacher = lesson.teacher
-                    lessonRoom = lesson.room; lessonDay = lesson.day; showLessonDialog = true
+                    lessonRoom = lesson.room; lessonPriority = lesson.priority; lessonDay = lesson.day; showLessonDialog = true
+                }, { index, done ->
+                    val changed = lessons.toMutableList(); changed[index] = changed[index].copy(completed = done); persistLessons(changed)
+                }, { index, priority ->
+                    val changed = lessons.toMutableList(); changed[index] = changed[index].copy(priority = priority); persistLessons(changed)
                 }, {
                     editingLessonIndex = null; lessonSubject = ""; lessonTime = "09:00"; lessonEndTime = "09:40"
-                    lessonTeacher = ""; lessonRoom = ""; lessonDay = "Pazartesi"; showLessonDialog = true
+                    lessonTeacher = ""; lessonRoom = ""; lessonPriority = false; lessonDay = "Pazartesi"; showLessonDialog = true
                 }, { index -> persistLessons(lessons.filterIndexed { i, _ -> i != index }) }, Modifier.weight(1f))
                 "Kütüphane" -> LibraryScreen(files, { pdfPicker.launch(arrayOf("application/pdf")) }, { selectedFile = it }, { file -> persistFiles(files.filterNot { it.uri == file.uri }) }, Modifier.weight(1f))
                 "İstatistik" -> StatsScreen(sessions, targetMinutes, { targetMinutes = it; prefs.edit().putInt("target_minutes", it).apply() }, Modifier.weight(1f))
@@ -192,6 +197,10 @@ private fun StudyFlowApp(context: Context) {
                         }
                         OutlinedTextField(value = lessonTeacher, onValueChange = { lessonTeacher = it }, label = { Text("Öğretmen (isteğe bağlı)") }, singleLine = true)
                         OutlinedTextField(value = lessonRoom, onValueChange = { lessonRoom = it }, label = { Text("Sınıf / konum (isteğe bağlı)") }, singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = lessonPriority, onCheckedChange = { lessonPriority = it })
+                            Text("Bu dersi öncelikli olarak işaretle", color = White, fontSize = 13.sp)
+                        }
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar").forEach {
                                 FilterChip(selected = lessonDay == it, onClick = { lessonDay = it }, label = { Text(it.take(3)) })
@@ -204,7 +213,8 @@ private fun StudyFlowApp(context: Context) {
                     val start = lessonTime.padStart(5, '0'); val end = lessonEndTime.padStart(5, '0')
                     if (lessonSubject.isNotBlank() && validTime.matches(start) && validTime.matches(end) && end > start) {
                         val updated = lessons.toMutableList()
-                        val item = Lesson(lessonDay, start, lessonSubject.trim(), end, lessonTeacher.trim(), lessonRoom.trim())
+                        val old = editingLessonIndex?.let { updated.getOrNull(it) }
+                        val item = Lesson(lessonDay, start, lessonSubject.trim(), end, lessonTeacher.trim(), lessonRoom.trim(), old?.completed ?: false, lessonPriority)
                         val index = editingLessonIndex
                         if (index == null) updated.add(item) else if (index in updated.indices) updated[index] = item
                         persistLessons(updated); showLessonDialog = false; editingLessonIndex = null
@@ -303,10 +313,12 @@ private fun FocusScreen(minutes: String, onMinutes: (String) -> Unit, seconds: I
 }
 
 @Composable
-private fun ScheduleScreen(lessons: List<Lesson>, edit: (Lesson) -> Unit, add: () -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
+private fun ScheduleScreen(lessons: List<Lesson>, edit: (Lesson) -> Unit, toggleDone: (Int, Boolean) -> Unit, togglePriority: (Int, Boolean) -> Unit, add: () -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
     val days = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
     var selectedDay by remember { mutableStateOf(days[LocalDate.now().dayOfWeek.value - 1]) }
-    val dayLessons = lessons.filter { it.day == selectedDay }.sortedBy { it.time }
+    val dayLessons = lessons.filter { it.day == selectedDay }.sortedWith(compareBy<Lesson> { it.completed }.thenByDescending { it.priority }.thenBy { it.time })
+    val completedCount = dayLessons.count { it.completed }
+    val progress = if (dayLessons.isEmpty()) 0f else completedCount.toFloat() / dayLessons.size
     val conflicts = dayLessons.zipWithNext().filter { (a, b) -> a.endTime.isNotBlank() && a.endTime > b.time }
     Column(modifier.padding(20.dp)) {
         ScreenHeading("Ders programım", "Haftanı planla, derslerini kolayca yönet")
@@ -325,6 +337,17 @@ private fun ScheduleScreen(lessons: List<Lesson>, edit: (Lesson) -> Unit, add: (
             days.forEach { day -> FilterChip(selected = selectedDay == day, onClick = { selectedDay = day }, label = { Text(day.take(3)) }) }
         }
         Spacer(Modifier.height(10.dp))
+        CardBox {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("$completedCount / ${dayLessons.size} tamamlandı", color = White, fontWeight = FontWeight.Bold)
+                    Text("Günlük ilerleme", color = Muted, fontSize = 11.sp)
+                }
+                Text("${(progress * 100).toInt()}%", color = Green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(9.dp))
+            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth().height(7.dp), color = Green, trackColor = Panel2)
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(selectedDay, color = White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text("${dayLessons.size} ders", color = Muted, fontSize = 12.sp)
@@ -335,21 +358,28 @@ private fun ScheduleScreen(lessons: List<Lesson>, edit: (Lesson) -> Unit, add: (
             Text("Bu güne ders ekleyerek haftalık programını oluştur.", color = Muted, fontSize = 12.sp)
         } else LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
             items(dayLessons) { lesson ->
+                val originalIndex = lessons.indexOf(lesson)
                 CardBox {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(66.dp)) {
-                            Text(lesson.time, color = Green, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Checkbox(checked = lesson.completed, onCheckedChange = { toggleDone(originalIndex, it) })
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(58.dp)) {
+                            Text(lesson.time, color = Green, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text(lesson.endTime, color = Muted, fontSize = 10.sp)
                         }
-                        Box(Modifier.width(3.dp).height(48.dp).background(Purple, RoundedCornerShape(3.dp)))
-                        Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(lesson.subject, color = White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(lesson.subject, color = if (lesson.completed) Muted else White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             val details = listOf(lesson.teacher, lesson.room).filter { it.isNotBlank() }.joinToString(" • ")
-                            if (details.isNotBlank()) Text(details, color = Muted, fontSize = 11.sp)
+                            if (details.isNotBlank()) Text(details, color = Muted, fontSize = 10.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                if (lesson.priority && !lesson.completed) Text("★ ÖNCELİKLİ", color = Pink, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                if (lesson.completed) Text("✓ TAMAMLANDI", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = lesson.priority, onClick = { togglePriority(originalIndex, !lesson.priority) }, label = { Text(if (lesson.priority) "★ Öncelik" else "☆ Öncelik") })
                         TextButton(onClick = { edit(lesson) }) { Text("Düzenle") }
-                        TextButton(onClick = { delete(lessons.indexOf(lesson)) }) { Text("Sil", color = Pink) }
+                        TextButton(onClick = { delete(originalIndex) }) { Text("Sil", color = Pink) }
                     }
                 }
             }
@@ -512,8 +542,8 @@ private fun openPdf(context: Context, file: StudyFile) {
 
 private fun writeTasks(items: List<StudyTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("title", it.title).put("done", it.done)) } }.toString()
 private fun readTasks(prefs: android.content.SharedPreferences): List<StudyTask> = readArray(prefs, "tasks") { StudyTask(it.getString("title") ?: "", it.optBoolean("done")) }
-private fun writeLessons(items: List<Lesson>) = JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("time", it.time).put("subject", it.subject).put("endTime", it.endTime).put("teacher", it.teacher).put("room", it.room)) } }.toString()
-private fun readLessons(prefs: android.content.SharedPreferences): List<Lesson> = readArray(prefs, "lessons") { Lesson(it.getString("day") ?: "Pazartesi", it.getString("time") ?: "09:00", it.getString("subject") ?: "", it.optString("endTime", ""), it.optString("teacher", ""), it.optString("room", "")) }
+private fun writeLessons(items: List<Lesson>) = JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("time", it.time).put("subject", it.subject).put("endTime", it.endTime).put("teacher", it.teacher).put("room", it.room).put("completed", it.completed).put("priority", it.priority)) } }.toString()
+private fun readLessons(prefs: android.content.SharedPreferences): List<Lesson> = readArray(prefs, "lessons") { Lesson(it.getString("day") ?: "Pazartesi", it.getString("time") ?: "09:00", it.getString("subject") ?: "", it.optString("endTime", ""), it.optString("teacher", ""), it.optString("room", ""), it.optBoolean("completed", false), it.optBoolean("priority", false)) }
 private fun writeFiles(items: List<StudyFile>) = JSONArray().apply { items.forEach { put(JSONObject().put("name", it.name).put("uri", it.uri)) } }.toString()
 private fun readFiles(prefs: android.content.SharedPreferences): List<StudyFile> = readArray(prefs, "files") { StudyFile(it.getString("name") ?: "PDF", it.getString("uri") ?: "") }
 private fun writeSessions(items: List<StudySession>) = JSONArray().apply { items.forEach { put(JSONObject().put("date", it.date).put("minutes", it.minutes)) } }.toString()

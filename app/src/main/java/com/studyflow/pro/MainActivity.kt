@@ -152,7 +152,7 @@ private fun StudyFlowApp(context: Context) {
                 "Plan" -> ScheduleScreen(lessons, { showLessonDialog = true }, { index -> persistLessons(lessons.filterIndexed { i, _ -> i != index }) }, Modifier.weight(1f))
                 "Kütüphane" -> LibraryScreen(files, { pdfPicker.launch(arrayOf("application/pdf")) }, { selectedFile = it }, { file -> persistFiles(files.filterNot { it.uri == file.uri }) }, Modifier.weight(1f))
                 "İstatistik" -> StatsScreen(sessions, targetMinutes, { targetMinutes = it; prefs.edit().putInt("target_minutes", it).apply() }, Modifier.weight(1f))
-                else -> ProfileScreen(profileName, { profileName = it }, { prefs.edit().putString("profile_name", it).apply() }, currentStreak(sessions), sessions.sumOf { it.minutes }, tasks.count { it.done }, Modifier.weight(1f))
+                else -> ProfileScreen(profileName, { profileName = it }, { prefs.edit().putString("profile_name", profileName).apply() }, currentStreak(sessions), sessions.sumOf { it.minutes }, tasks.count { it.done }, Modifier.weight(1f))
             }
 
             NavigationBar(page) { page = it }

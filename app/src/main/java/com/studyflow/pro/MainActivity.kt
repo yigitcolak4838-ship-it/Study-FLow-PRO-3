@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -35,14 +36,15 @@ import org.json.JSONObject
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val Bg = Color(0xFF0B0912)
-private val Panel = Color(0xFF191423)
-private val Panel2 = Color(0xFF241B33)
-private val Purple = Color(0xFFAA86FF)
-private val White = Color(0xFFF8F5FF)
-private val Muted = Color(0xFFAAA2B9)
-private val Green = Color(0xFF70D6AE)
-private val Pink = Color(0xFFFF91B5)
+private val Bg = Color(0xFF090711)
+private val Panel = Color(0xFF171322)
+private val Panel2 = Color(0xFF241B35)
+private val Purple = Color(0xFFB69AFF)
+private val White = Color(0xFFFAF8FF)
+private val Muted = Color(0xFFAAA3BB)
+private val Green = Color(0xFF79E0B5)
+private val Pink = Color(0xFFFF9ABD)
+private val Stroke = Color(0xFF342944)
 
 data class StudyTask(val title: String, val done: Boolean = false)
 data class Lesson(val day: String, val time: String, val subject: String, val endTime: String = "", val teacher: String = "", val room: String = "", val completed: Boolean = false, val priority: Boolean = false)
@@ -124,21 +126,27 @@ private fun StudyFlowApp(context: Context) {
         onSurface = White, onBackground = White
     )) {
         Column(
-            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF241832), Bg)))
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211632), Color(0xFF100D19), Bg)))
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(44.dp).background(Brush.linearGradient(listOf(Purple, Color(0xFF7045C7))), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
-                    Text("S", color = White, fontSize = 25.sp, fontWeight = FontWeight.Black)
+                Box(
+                    Modifier.size(46.dp).background(Brush.linearGradient(listOf(Color(0xFFD1B8FF), Color(0xFF7045C7))), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("S", color = Color(0xFF211532), fontSize = 26.sp, fontWeight = FontWeight.Black)
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("STUDYFLOW", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, letterSpacing = 1.4.sp)
-                    Text("PRO 4.0  •  STUDY SMARTER", color = Muted, fontSize = 9.sp, letterSpacing = 1.sp)
+                    Text("studyflow", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, letterSpacing = (-0.6).sp)
+                    Text("YOUR PERSONAL STUDY SPACE", color = Muted, fontSize = 8.sp, letterSpacing = 1.25.sp)
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                Column(
+                    Modifier.background(Color(0xFF281D37), RoundedCornerShape(14.dp)).border(1.dp, Color(0xFF49345F), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
                     Text("🔥 ${currentStreak(sessions)} gün", color = Pink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("çalışma serisi", color = Muted, fontSize = 9.sp)
                 }
@@ -238,8 +246,9 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
     val todayMinutes = sessions.filter { it.date == today }.sumOf { it.minutes }
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
         item {
-            Text(if (name.isBlank()) "Bugün nasılsın? 👋" else "Merhaba, $name 👋", color = White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Bugün küçük bir adım, yarın büyük bir başarı.", color = Muted, fontSize = 13.sp)
+            Text("İYİ ÇALIŞMALAR", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text(if (name.isBlank()) "Bugün ne başaracaksın? ✨" else "Merhaba, $name ✨", color = White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp)
+            Text("Hedeflerine ulaşmak için güzel bir gün.", color = Muted, fontSize = 13.sp)
         }
         item {
             CardBox {
@@ -469,11 +478,25 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, save: () -> Un
 @Composable
 private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
     val destinations = listOf("Ana Sayfa", "Plan", "Görevler", "Odak", "Kütüphane", "İstatistik", "Profil")
-    Row(Modifier.fillMaxWidth().background(Color(0xFF100D18)).horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 5.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF100D18)).horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         destinations.forEach { item ->
-            Column(Modifier.clickable { onSelect(item) }.padding(horizontal = 9.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(when (item) { "Ana Sayfa" -> "⌂"; "Plan" -> "▦"; "Görevler" -> "✓"; "Odak" -> "◷"; "Kütüphane" -> "▤"; "İstatistik" -> "▥"; else -> "◎" }, color = if (selected == item) Purple else Muted, fontSize = 18.sp)
-                Text(item, color = if (selected == item) Purple else Muted, fontSize = 9.sp, maxLines = 1)
+            val active = selected == item
+            Column(
+                Modifier.background(if (active) Panel2 else Color.Transparent, RoundedCornerShape(15.dp))
+                    .then(if (active) Modifier.border(1.dp, Color(0xFF574171), RoundedCornerShape(15.dp)) else Modifier)
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 11.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    when (item) { "Ana Sayfa" -> "⌂"; "Plan" -> "▦"; "Görevler" -> "✓"; "Odak" -> "◷"; "Kütüphane" -> "▤"; "İstatistik" -> "▥"; else -> "◎" },
+                    color = if (active) Purple else Muted, fontSize = 19.sp, fontWeight = FontWeight.SemiBold
+                )
+                Text(item, color = if (active) White else Muted, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
             }
         }
     }
@@ -481,23 +504,35 @@ private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
 
 @Composable
 private fun ScreenHeading(title: String, subtitle: String) {
-    Column(Modifier.padding(bottom = 16.dp)) {
-        Text(title, color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.padding(bottom = 18.dp, top = 4.dp)) {
+        Text(title, color = White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.7).sp)
+        Spacer(Modifier.height(3.dp))
         Text(subtitle, color = Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
 private fun CardBox(content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(19.dp)) {
-        Column(Modifier.padding(16.dp), content = content)
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, Stroke),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(18.dp), content = content)
     }
 }
 
 @Composable
 private fun MetricCard(icon: String, value: String, label: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(17.dp)) {
-        Column(Modifier.padding(14.dp)) {
+    Card(
+        modifier,
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, Stroke)
+    ) {
+        Column(Modifier.padding(16.dp)) {
             Text(icon, fontSize = 19.sp)
             Text(value, color = White, fontWeight = FontWeight.Bold, fontSize = 19.sp)
             Text(label, color = Muted, fontSize = 10.sp)

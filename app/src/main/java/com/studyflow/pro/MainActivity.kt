@@ -1,7 +1,17 @@
 package com.studyflow.pro
 
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.RingtoneManager
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -56,9 +66,59 @@ data class Lesson(val day: String, val time: String, val subject: String, val en
 data class StudyFile(val name: String, val uri: String)
 data class StudySession(val date: String, val minutes: Int)
 
+private const val FOCUS_CHANNEL_ID = "studyflow_focus_alarm"
+private const val FOCUS_ALARM_REQUEST = 4104
+
+class FocusAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, FOCUS_CHANNEL_ID)
+        } else {
+            Notification.Builder(context).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                .setDefaults(Notification.DEFAULT_VIBRATE)
+        }.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Odak süren tamamlandı!")
+            .setContentText("Harika iş çıkardın. Bir mola verebilirsin.")
+            .setAutoCancel(true)
+            .build()
+        manager.notify(FOCUS_ALARM_REQUEST, notification)
+    }
+}
+
+private fun focusAlarmPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+    context, FOCUS_ALARM_REQUEST, Intent(context, FocusAlarmReceiver::class.java),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+)
+
+private fun scheduleFocusAlarm(context: Context, triggerAtMillis: Long) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, focusAlarmPendingIntent(context))
+}
+
+private fun cancelFocusAlarm(context: Context) {
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    alarmManager.cancel(focusAlarmPendingIntent(context))
+}
+
+private fun createFocusNotificationChannel(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(FOCUS_CHANNEL_ID, "Odak sayacı alarmları", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Odak süresi bittiğinde sesli uyarı verir."
+            enableVibration(true)
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), null)
+        }
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        createFocusNotificationChannel(this)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4105)
+        }
         setContent { StudyFlowApp(this) }
     }
 }
@@ -77,8 +137,9 @@ private fun StudyFlowApp(context: Context) {
     var profileName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
     var targetMinutes by remember { mutableIntStateOf(prefs.getInt("target_minutes", 120)) }
     var timerMinutes by remember { mutableStateOf(prefs.getInt("timer_minutes", 25).toString()) }
-    var secondsLeft by remember { mutableIntStateOf(prefs.getInt("timer_minutes", 25) * 60) }
-    var running by remember { mutableStateOf(false) }
+    var endAtMillis by remember { mutableLongStateOf(prefs.getLong("timer_end_at", 0L)) }
+    var secondsLeft by remember { mutableIntStateOf(if (endAtMillis > System.currentTimeMillis()) ((endAtMillis - System.currentTimeMillis() + 999) / 1000).toInt() else prefs.getInt("timer_minutes", 25) * 60) }
+    var running by remember { mutableStateOf(endAtMillis > System.currentTimeMillis()) }
     var showTaskDialog by remember { mutableStateOf(false) }
     var showLessonDialog by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf("") }
@@ -135,15 +196,18 @@ private fun StudyFlowApp(context: Context) {
         }
     }
 
-    LaunchedEffect(running) {
-        while (running && secondsLeft > 0) {
+    LaunchedEffect(running, endAtMillis) {
+        while (running) {
+            val remaining = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L).toInt()
+            secondsLeft = remaining
+            if (remaining == 0) {
+                running = false
+                prefs.edit().remove("timer_end_at").apply()
+                val completedMinutes = prefs.getInt("timer_minutes", timerMinutes.toIntOrNull() ?: 25)
+                persistSessions(sessions + StudySession(LocalDate.now().toString(), completedMinutes))
+                break
+            }
             delay(1000)
-            secondsLeft = (secondsLeft - 1).coerceAtLeast(0)
-        }
-        if (running && secondsLeft == 0) {
-            running = false
-            val updated = sessions + StudySession(LocalDate.now().toString(), timerMinutes.toIntOrNull() ?: 25)
-            persistSessions(updated)
         }
     }
 
@@ -186,9 +250,10 @@ private fun StudyFlowApp(context: Context) {
                     changed[index] = changed[index].copy(done = checked)
                     persistTasks(changed)
                 }, { index -> persistTasks(tasks.filterIndexed { i, _ -> i != index }) }, Modifier.weight(1f))
-                "Odak" -> FocusScreen(timerMinutes, { timerMinutes = it.filter(Char::isDigit).take(3) }, secondsLeft, running,
-                    { if (!running) { val mins = (timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180); timerMinutes = mins.toString(); secondsLeft = mins * 60; prefs.edit().putInt("timer_minutes", mins).apply(); running = true } },
-                    { running = false }, { running = false; secondsLeft = ((timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180)) * 60 }, Modifier.weight(1f))
+                "Odak" -> FocusScreen(timerMinutes, { value -> timerMinutes = value.filter(Char::isDigit).take(3); secondsLeft = ((value.toIntOrNull() ?: 25).coerceIn(1, 180)) * 60 }, secondsLeft, running,
+                    { if (!running) { val mins = (timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180); timerMinutes = mins.toString(); val duration = if (secondsLeft > 0) secondsLeft else mins * 60; endAtMillis = System.currentTimeMillis() + duration * 1000L; prefs.edit().putInt("timer_minutes", mins).putLong("timer_end_at", endAtMillis).apply(); scheduleFocusAlarm(context, endAtMillis); running = true } },
+                    { if (running) { secondsLeft = ((endAtMillis - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L).toInt(); running = false; cancelFocusAlarm(context); prefs.edit().remove("timer_end_at").apply() } },
+                    { running = false; cancelFocusAlarm(context); endAtMillis = 0L; secondsLeft = ((timerMinutes.toIntOrNull() ?: 25).coerceIn(1, 180)) * 60; prefs.edit().remove("timer_end_at").apply() }, Modifier.weight(1f))
                 "Plan" -> ScheduleScreen(lessons, { lesson ->
                     val index = lessons.indexOf(lesson); editingLessonIndex = index
                     lessonSubject = lesson.subject; lessonTime = lesson.time

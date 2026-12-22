@@ -1,0 +1,8 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#24103F" android:centerColor="#10091F" android:endColor="#07050D"/>
+        </shape>
+    </item>
+    <item android:drawable="@drawable/studyflow_icon" android:width="220dp" android:height="220dp" android:gravity="center"/>
+</layer-list>

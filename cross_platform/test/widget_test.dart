@@ -6,9 +6,8 @@ void main() {
     await tester.pumpWidget(const StudyFlowApp());
 
     expect(find.text('studyflow'), findsOneWidget);
-    expect(find.text('Ana Sayfa'), findsOneWidget);
-    expect(find.text('Görevler'), findsOneWidget);
-    expect(find.text('Program'), findsOneWidget);
-    expect(find.text('Profil'), findsOneWidget);
+    expect(find.text('YOUR PERSONAL STUDY SPACE'), findsOneWidget);
+    expect(find.text('Çapraz platform altyapısı hazırlanıyor'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
   });
 }

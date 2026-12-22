@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - studyflow-pro-4.0
+      - focus-alarm-sound
 
 jobs:
   build:

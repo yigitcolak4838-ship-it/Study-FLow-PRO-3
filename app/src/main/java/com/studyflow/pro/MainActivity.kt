@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
+import android.media.AudioAttributes
 import android.os.Build
 import android.Manifest
 import android.content.pm.PackageManager
@@ -66,7 +67,7 @@ data class Lesson(val day: String, val time: String, val subject: String, val en
 data class StudyFile(val name: String, val uri: String)
 data class StudySession(val date: String, val minutes: Int)
 
-private const val FOCUS_CHANNEL_ID = "studyflow_focus_alarm"
+private const val FOCUS_CHANNEL_ID = "studyflow_focus_alarm_v2"
 private const val FOCUS_ALARM_REQUEST = 4104
 
 class FocusAlarmReceiver : BroadcastReceiver() {
@@ -75,11 +76,16 @@ class FocusAlarmReceiver : BroadcastReceiver() {
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, FOCUS_CHANNEL_ID)
         } else {
-            Notification.Builder(context).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-                .setDefaults(Notification.DEFAULT_VIBRATE)
+            Notification.Builder(context)
+                .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                .setDefaults(Notification.DEFAULT_SOUND or Notification.DEFAULT_VIBRATE)
+                .setPriority(Notification.PRIORITY_MAX)
+                .setCategory(Notification.CATEGORY_ALARM)
         }.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Odak süren tamamlandı!")
             .setContentText("Harika iş çıkardın. Bir mola verebilirsin.")
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setPriority(Notification.PRIORITY_MAX)
             .setAutoCancel(true)
             .build()
         manager.notify(FOCUS_ALARM_REQUEST, notification)
@@ -106,7 +112,11 @@ private fun createFocusNotificationChannel(context: Context) {
         val channel = NotificationChannel(FOCUS_CHANNEL_ID, "Odak sayacı alarmları", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Odak süresi bittiğinde sesli uyarı verir."
             enableVibration(true)
-            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), null)
+            val alarmAudioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), alarmAudioAttributes)
         }
         (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
     }

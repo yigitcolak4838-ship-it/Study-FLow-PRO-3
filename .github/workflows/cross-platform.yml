@@ -1,0 +1,64 @@
+name: StudyFlow PRO cross-platform checks
+
+on:
+  push:
+    branches: [cross-platform-flutter]
+    paths:
+      - "cross_platform/**"
+      - ".github/workflows/cross-platform.yml"
+  pull_request:
+    paths:
+      - "cross_platform/**"
+      - ".github/workflows/cross-platform.yml"
+  workflow_dispatch:
+
+jobs:
+  android:
+    name: Flutter Android validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cross_platform
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android and iOS platform projects
+        run: flutter create --platforms=android,ios --project-name studyflow_pro --org com.studyflow .
+      - name: Install packages
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Widget tests
+        run: flutter test
+      - name: Build Android debug APK
+        run: flutter build apk --debug
+
+  ios-simulator:
+    name: Flutter iOS simulator validation
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: cross_platform
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android and iOS platform projects
+        run: flutter create --platforms=android,ios --project-name studyflow_pro --org com.studyflow .
+      - name: Install packages
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Widget tests
+        run: flutter test
+      - name: Build iOS simulator app (unsigned)
+        run: flutter build ios --simulator --no-codesign

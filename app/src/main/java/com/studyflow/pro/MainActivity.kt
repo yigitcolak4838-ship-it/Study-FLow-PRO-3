@@ -48,6 +48,17 @@ private val Pink = Color(0xFFFF9ABD)
 private val Stroke = Color(0xFF342944)
 
 data class StudyTask(val title: String, val done: Boolean = false)
+data class DailyPlanTask(val day: String, val title: String, val done: Boolean = false)
+private fun defaultWeeklyPlan(): List<DailyPlanTask> = listOf(
+ "Pazartesi" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri eşkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya atomun yapısı konu videosu + konu testleri ORBİTAL","tyt biyoloji protista, bitki ve mantarlar alemi konu tekrarı + konu testleri BİYOTİK","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Salı" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri üçgende açı konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Çarşamba" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri üçgende açı konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji sınıflandırma sistemi konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Perşembe" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri dik üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt biyoloji sınıflandırma sistemi konu tekrarı + konu testleri BİYOTİK","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Cuma" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri dik üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Cumartesi" to listOf("Paragraf 20 soru","problemler oran orantı konu videosu + konu testleri REHBER MAT","geometri ikizkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat köklü ifadeler konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji bakteri ve arkeler konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
+ "Pazar" to listOf("Paragraf 20 soru","problemler oran orantı konu videosu + konu testleri REHBER MAT","geometri ikizkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat köklü ifadeler konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji bakteri ve arkeler konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL")
+).flatMap { (day, titles) -> titles.map { DailyPlanTask(day, it) } }
+
 data class Lesson(val day: String, val time: String, val subject: String, val endTime: String = "", val teacher: String = "", val room: String = "", val completed: Boolean = false, val priority: Boolean = false)
 data class StudyFile(val name: String, val uri: String)
 data class StudySession(val date: String, val minutes: Int)
@@ -65,6 +76,7 @@ private fun StudyFlowApp(context: Context) {
     var page by remember { mutableStateOf("Ana Sayfa") }
     var tasks by remember { mutableStateOf(readTasks(prefs)) }
     var lessons by remember { mutableStateOf(readLessons(prefs)) }
+    var dailyPlan by remember { mutableStateOf(if (prefs.getBoolean("weekly_plan_seeded", false)) readDailyPlan(prefs) else defaultWeeklyPlan()) }
     var files by remember { mutableStateOf(readFiles(prefs)) }
     var sessions by remember { mutableStateOf(readSessions(prefs)) }
     var profileName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
@@ -89,6 +101,8 @@ private fun StudyFlowApp(context: Context) {
         tasks = value
         prefs.edit().putString("tasks", writeTasks(value)).apply()
     }
+    fun persistDailyPlan(value: List<DailyPlanTask>) { dailyPlan = value; prefs.edit().putString("daily_plan", writeDailyPlan(value)).putBoolean("weekly_plan_seeded", true).apply() }
+    if (!prefs.getBoolean("weekly_plan_seeded", false)) prefs.edit().putString("daily_plan", writeDailyPlan(dailyPlan)).putBoolean("weekly_plan_seeded", true).apply()
     fun persistLessons(value: List<Lesson>) {
         lessons = value
         prefs.edit().putString("lessons", writeLessons(value)).apply()
@@ -155,6 +169,7 @@ private fun StudyFlowApp(context: Context) {
 
             when (page) {
                 "Ana Sayfa" -> HomeScreen(profileName, tasks, sessions, targetMinutes, Modifier.weight(1f)) { page = it }
+                "Günlük Program" -> DailyProgramScreen(dailyPlan, { index, done -> val changed = dailyPlan.toMutableList(); changed[index] = changed[index].copy(done = done); persistDailyPlan(changed) }, Modifier.weight(1f))
                 "Görevler" -> TasksScreen(tasks, { showTaskDialog = true }, { index, checked ->
                     val changed = tasks.toMutableList()
                     changed[index] = changed[index].copy(done = checked)
@@ -267,7 +282,7 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
             }
         }
         item { Text("Hızlı erişim", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-        items(listOf("Odak", "Görevler", "Plan", "Kütüphane", "İstatistik")) { destination ->
+        items(listOf("Odak", "Günlük Program", "Görevler", "Plan", "Kütüphane", "İstatistik")) { destination ->
             CardBox {
                 Row(Modifier.fillMaxWidth().clickable { navigate(destination) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(when (destination) { "Odak" -> "◷"; "Görevler" -> "✓"; "Plan" -> "▦"; "Kütüphane" -> "▤"; else -> "▥" }, color = Purple, fontSize = 22.sp)
@@ -281,6 +296,40 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
 }
 
 @Composable
+
+@Composable
+private fun DailyProgramScreen(items: List<DailyPlanTask>, toggle: (Int, Boolean) -> Unit, modifier: Modifier) {
+ val days = listOf("Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar")
+ var selectedDay by remember { mutableStateOf(days[LocalDate.now().dayOfWeek.value - 1]) }
+ val dayItems = items.withIndex().filter { it.value.day == selectedDay }
+ val doneCount = dayItems.count { it.value.done }
+ Column(modifier.padding(20.dp)) {
+  ScreenHeading("YKS günlük programım","Excel programındaki görevlerin otomatik aktarıldı")
+  CardBox {
+   Text("HAFTALIK HEDEF",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
+   Text("$doneCount / ${dayItems.size} görev tamamlandı",color=White,fontSize=21.sp,fontWeight=FontWeight.ExtraBold)
+   LinearProgressIndicator(progress=if(dayItems.isEmpty()) 0f else doneCount.toFloat()/dayItems.size,modifier=Modifier.fillMaxWidth().height(7.dp),color=Green,trackColor=Panel2)
+  }
+  Spacer(Modifier.height(10.dp))
+  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+   days.forEach { day -> FilterChip(selected=selectedDay==day,onClick={selectedDay=day},label={Text(day.take(3))}) }
+  }
+  Spacer(Modifier.height(10.dp))
+  Text(selectedDay,color=White,fontSize=20.sp,fontWeight=FontWeight.Bold)
+  LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)) {
+   items(dayItems.size) { position ->
+    val entry=dayItems[position]
+    CardBox {
+     Row(verticalAlignment=Alignment.CenterVertically) {
+      Checkbox(checked=entry.value.done,onCheckedChange={toggle(entry.index,it)})
+      Text(entry.value.title,color=if(entry.value.done) Muted else White,modifier=Modifier.weight(1f),fontSize=13.sp,textDecoration=if(entry.value.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+     }
+    }
+   }
+  }
+ }
+}
+
 private fun TasksScreen(tasks: List<StudyTask>, add: () -> Unit, toggle: (Int, Boolean) -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
     val orderedTasks = tasks.withIndex().sortedBy { it.value.done }
     val pendingCount = tasks.count { !it.done }
@@ -491,7 +540,7 @@ private fun ProfileScreen(name: String, onName: (String) -> Unit, save: () -> Un
 
 @Composable
 private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
-    val destinations = listOf("Ana Sayfa", "Plan", "Görevler", "Odak", "Kütüphane", "İstatistik", "Profil")
+    val destinations = listOf("Ana Sayfa", "Günlük Program", "Plan", "Görevler", "Odak", "Kütüphane", "İstatistik", "Profil")
     Row(
         Modifier.fillMaxWidth().background(Color(0xFF100D18)).horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -507,7 +556,7 @@ private fun NavigationBar(selected: String, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    when (item) { "Ana Sayfa" -> "⌂"; "Plan" -> "▦"; "Görevler" -> "✓"; "Odak" -> "◷"; "Kütüphane" -> "▤"; "İstatistik" -> "▥"; else -> "◎" },
+                    when (item) { "Ana Sayfa" -> "⌂"; "Günlük Program" -> "☷"; "Plan" -> "▦"; "Görevler" -> "✓"; "Odak" -> "◷"; "Kütüphane" -> "▤"; "İstatistik" -> "▥"; else -> "◎" },
                     color = if (active) Purple else Muted, fontSize = 19.sp, fontWeight = FontWeight.SemiBold
                 )
                 Text(item, color = if (active) White else Muted, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
@@ -591,6 +640,8 @@ private fun openPdf(context: Context, file: StudyFile) {
 
 private fun writeTasks(items: List<StudyTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("title", it.title).put("done", it.done)) } }.toString()
 private fun readTasks(prefs: android.content.SharedPreferences): List<StudyTask> = readArray(prefs, "tasks") { StudyTask(it.getString("title") ?: "", it.optBoolean("done")) }
+private fun writeDailyPlan(items: List<DailyPlanTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("day",it.day).put("title",it.title).put("done",it.done)) } }.toString()
+private fun readDailyPlan(prefs: android.content.SharedPreferences): List<DailyPlanTask> = readArray(prefs,"daily_plan") { DailyPlanTask(it.getString("day") ?: "Pazartesi",it.getString("title") ?: "",it.optBoolean("done",false)) }
 private fun writeLessons(items: List<Lesson>) = JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("time", it.time).put("subject", it.subject).put("endTime", it.endTime).put("teacher", it.teacher).put("room", it.room).put("completed", it.completed).put("priority", it.priority)) } }.toString()
 private fun readLessons(prefs: android.content.SharedPreferences): List<Lesson> = readArray(prefs, "lessons") { Lesson(it.getString("day") ?: "Pazartesi", it.getString("time") ?: "09:00", it.getString("subject") ?: "", it.optString("endTime", ""), it.optString("teacher", ""), it.optString("room", ""), it.optBoolean("completed", false), it.optBoolean("priority", false)) }
 private fun writeFiles(items: List<StudyFile>) = JSONArray().apply { items.forEach { put(JSONObject().put("name", it.name).put("uri", it.uri)) } }.toString()

@@ -668,7 +668,7 @@ private fun readExcelPlan(context: Context, uri: Uri): List<DailyPlanTask> {
         val map=mutableMapOf<Int,String>()
         Regex("<c\\b([^>]*)>(.*?)</c>|<c\\b([^>]*)/>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(rm.groupValues[1]).forEach { cell ->
             val attrs=cell.groupValues[1].ifBlank { cell.groupValues[3] }; val body=cell.groupValues[2]
-            val ref=Regex("""r="([A-Z]+)\\d+"""").find(attrs)?.groupValues?.get(1) ?: return@forEach
+            val ref=Regex("""r="([A-Z]+)\d+"""").find(attrs)?.groupValues?.get(1) ?: return@forEach
             val type=Regex("""t="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
             val raw=Regex("<v(?:\\s[^>]*)?>(.*?)</v>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)
                 ?: Regex("<t(?:\\s[^>]*)?>(.*?)</t>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1).orEmpty()

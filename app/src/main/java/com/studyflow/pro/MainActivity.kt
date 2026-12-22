@@ -49,15 +49,8 @@ private val Stroke = Color(0xFF342944)
 
 data class StudyTask(val title: String, val done: Boolean = false)
 data class DailyPlanTask(val day: String, val title: String, val done: Boolean = false)
-private fun defaultWeeklyPlan(): List<DailyPlanTask> = listOf(
- "Pazartesi" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri eşkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya atomun yapısı konu videosu + konu testleri ORBİTAL","tyt biyoloji protista, bitki ve mantarlar alemi konu tekrarı + konu testleri BİYOTİK","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Salı" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri üçgende açı konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Çarşamba" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri üçgende açı konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji sınıflandırma sistemi konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Perşembe" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri dik üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt biyoloji sınıflandırma sistemi konu tekrarı + konu testleri BİYOTİK","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Cuma" to listOf("Paragraf 20 soru","problemler oran orantı + konu testleri REHBER MAT","geometri dik üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat Sayı kümeleri konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt kimya kimya hayattır konu videosu + konu testleri ORBİTAL","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe noktalama işaretleri konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Cumartesi" to listOf("Paragraf 20 soru","problemler oran orantı konu videosu + konu testleri REHBER MAT","geometri ikizkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat köklü ifadeler konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji bakteri ve arkeler konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL"),
- "Pazar" to listOf("Paragraf 20 soru","problemler oran orantı konu videosu + konu testleri REHBER MAT","geometri ikizkenar üçgen konu videosu + konu testleri REHBER -ORİJİNAL","tyt mat köklü ifadeler konu videosu + konu testleri REHBER MAT - ORİJİNAL","tyt biyoloji bakteri ve arkeler konu tekrarı + konu testleri BİYOTİK","tyt fizik fiziksel nicelikler ve vektörel işlemler konu tekrarı + konu testleri BİLGİ SARMAL","türkçe yazım kuralları konu tekrarı + konu testleri 345-BİLGİ SARMAL")
-).flatMap { (day, titles) -> titles.map { DailyPlanTask(day, it) } }
+private val planDays = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+private fun currentWeekKey(): String = LocalDate.now().with(java.time.DayOfWeek.MONDAY).toString()
 
 data class Lesson(val day: String, val time: String, val subject: String, val endTime: String = "", val teacher: String = "", val room: String = "", val completed: Boolean = false, val priority: Boolean = false)
 data class StudyFile(val name: String, val uri: String)
@@ -76,7 +69,9 @@ private fun StudyFlowApp(context: Context) {
     var page by remember { mutableStateOf("Ana Sayfa") }
     var tasks by remember { mutableStateOf(readTasks(prefs)) }
     var lessons by remember { mutableStateOf(readLessons(prefs)) }
-    var dailyPlan by remember { mutableStateOf(if (prefs.getBoolean("weekly_plan_seeded", false)) readDailyPlan(prefs) else defaultWeeklyPlan()) }
+    var planHistory by remember { mutableStateOf(readPlanHistory(prefs)) }
+    var selectedWeek by remember { mutableStateOf(currentWeekKey()) }
+    val dailyPlan = planHistory[selectedWeek] ?: emptyList()
     var files by remember { mutableStateOf(readFiles(prefs)) }
     var sessions by remember { mutableStateOf(readSessions(prefs)) }
     var profileName by remember { mutableStateOf(prefs.getString("profile_name", "") ?: "") }
@@ -101,8 +96,7 @@ private fun StudyFlowApp(context: Context) {
         tasks = value
         prefs.edit().putString("tasks", writeTasks(value)).apply()
     }
-    fun persistDailyPlan(value: List<DailyPlanTask>) { dailyPlan = value; prefs.edit().putString("daily_plan", writeDailyPlan(value)).putBoolean("weekly_plan_seeded", true).apply() }
-    if (!prefs.getBoolean("weekly_plan_seeded", false)) prefs.edit().putString("daily_plan", writeDailyPlan(dailyPlan)).putBoolean("weekly_plan_seeded", true).apply()
+    fun persistPlanHistory(value: Map<String, List<DailyPlanTask>>) { planHistory = value; prefs.edit().putString("plan_history", writePlanHistory(value)).apply() }
     fun persistLessons(value: List<Lesson>) {
         lessons = value
         prefs.edit().putString("lessons", writeLessons(value)).apply()
@@ -116,6 +110,23 @@ private fun StudyFlowApp(context: Context) {
         prefs.edit().putString("sessions", writeSessions(value)).apply()
     }
 
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val imported = readExcelPlan(context, uri)
+                if (imported.isEmpty()) importMessage = "Excel dosyasında görev bulunamadı."
+                else {
+                    val key = currentWeekKey()
+                    val old = planHistory[key].orEmpty().associateBy { it.day to it.title }
+                    val merged = imported.map { it.copy(done = old[it.day to it.title]?.done ?: false) }
+                    persistPlanHistory(planHistory + (key to merged))
+                    selectedWeek = key
+                    importMessage = "${merged.size} görev bu haftaya aktarıldı."
+                }
+            } catch (_: Exception) { importMessage = "Excel okunamadı. .xlsx biçimini ve Pazartesi–Pazar başlıklarını kontrol et." }
+        }
+    }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
@@ -169,7 +180,7 @@ private fun StudyFlowApp(context: Context) {
 
             when (page) {
                 "Ana Sayfa" -> HomeScreen(profileName, tasks, sessions, targetMinutes, Modifier.weight(1f)) { page = it }
-                "Günlük Program" -> DailyProgramScreen(dailyPlan, { index, done -> val changed = dailyPlan.toMutableList(); changed[index] = changed[index].copy(done = done); persistDailyPlan(changed) }, Modifier.weight(1f))
+                "Günlük Program" -> DailyProgramScreen(dailyPlan, selectedWeek, planHistory.keys.sortedDescending(), { selectedWeek = it }, { index, done -> val changed = dailyPlan.toMutableList(); changed[index] = changed[index].copy(done = done); persistPlanHistory(planHistory + (selectedWeek to changed)) }, { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream")) }, Modifier.weight(1f))
                 "Görevler" -> TasksScreen(tasks, { showTaskDialog = true }, { index, checked ->
                     val changed = tasks.toMutableList()
                     changed[index] = changed[index].copy(done = checked)
@@ -298,36 +309,50 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
 @Composable
 
 @Composable
-private fun DailyProgramScreen(items: List<DailyPlanTask>, toggle: (Int, Boolean) -> Unit, modifier: Modifier) {
- val days = listOf("Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar")
- var selectedDay by remember { mutableStateOf(days[LocalDate.now().dayOfWeek.value - 1]) }
- val dayItems = items.withIndex().filter { it.value.day == selectedDay }
- val doneCount = dayItems.count { it.value.done }
- Column(modifier.padding(20.dp)) {
-  ScreenHeading("YKS günlük programım","Excel programındaki görevlerin otomatik aktarıldı")
-  CardBox {
-   Text("HAFTALIK HEDEF",color=Purple,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
-   Text("$doneCount / ${dayItems.size} görev tamamlandı",color=White,fontSize=21.sp,fontWeight=FontWeight.ExtraBold)
-   LinearProgressIndicator(progress=if(dayItems.isEmpty()) 0f else doneCount.toFloat()/dayItems.size,modifier=Modifier.fillMaxWidth().height(7.dp),color=Green,trackColor=Panel2)
-  }
-  Spacer(Modifier.height(10.dp))
-  Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-   days.forEach { day -> FilterChip(selected=selectedDay==day,onClick={selectedDay=day},label={Text(day.take(3))}) }
-  }
-  Spacer(Modifier.height(10.dp))
-  Text(selectedDay,color=White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-  LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)) {
-   items(dayItems.size) { position ->
-    val entry=dayItems[position]
-    CardBox {
-     Row(verticalAlignment=Alignment.CenterVertically) {
-      Checkbox(checked=entry.value.done,onCheckedChange={toggle(entry.index,it)})
-      Text(entry.value.title,color=if(entry.value.done) Muted else White,modifier=Modifier.weight(1f),fontSize=13.sp,textDecoration=if(entry.value.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-     }
+private fun DailyProgramScreen(items: List<DailyPlanTask>, selectedWeek: String, weeks: List<String>, selectWeek: (String) -> Unit, toggle: (Int, Boolean) -> Unit, importExcel: () -> Unit, modifier: Modifier) {
+    var selectedDay by remember { mutableStateOf(planDays[LocalDate.now().dayOfWeek.value - 1]) }
+    var historyExpanded by remember { mutableStateOf(false) }
+    val dayItems = items.withIndex().filter { it.value.day == selectedDay }
+    val doneCount = dayItems.count { it.value.done }
+    Column(modifier.padding(20.dp)) {
+        ScreenHeading("YKS günlük programım", "Excel planını içe aktar, haftalık ilerlemeni takip et")
+        CardBox {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("HAFTALIK HEDEF", color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("$doneCount / ${dayItems.size} tamamlandı", color = White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(if (items.isEmpty()) "0%" else "${items.count { it.done } * 100 / items.size}%", color = Green, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            }
+            LinearProgressIndicator(progress = if (dayItems.isEmpty()) 0f else doneCount.toFloat() / dayItems.size, modifier = Modifier.fillMaxWidth().height(7.dp), color = Green, trackColor = Panel2)
+        }
+        Spacer(Modifier.height(10.dp))
+        Button(onClick = importExcel, modifier = Modifier.fillMaxWidth()) { Text("＋ Excel haftalık programı içe aktar") }
+        Box {
+            OutlinedButton(onClick = { historyExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("Hafta arşivi • $selectedWeek") }
+            DropdownMenu(expanded = historyExpanded, onDismissRequest = { historyExpanded = false }) {
+                weeks.forEach { week -> DropdownMenuItem(text = { Text(week) }, onClick = { selectWeek(week); historyExpanded = false }) }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            planDays.forEach { day -> FilterChip(selected = selectedDay == day, onClick = { selectedDay = day }, label = { Text(day.take(3)) }) }
+        }
+        Text(selectedDay, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (items.isEmpty()) EmptyState("Bu hafta için program yok", "Excel dosyanı seçerek günlük görevleri otomatik aktar.")
+        else if (dayItems.isEmpty()) EmptyState("Bu gün için görev yok", "Excel dosyasında bu güne ait dolu hücre bulunmuyor.")
+        else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(dayItems.size) { position ->
+                val entry = dayItems[position]
+                CardBox {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = entry.value.done, onCheckedChange = { toggle(entry.index, it) })
+                        Text(entry.value.title, color = if (entry.value.done) Muted else White, modifier = Modifier.weight(1f), fontSize = 13.sp, textDecoration = if (entry.value.done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                    }
+                }
+            }
+        }
     }
-   }
-  }
- }
 }
 
 private fun TasksScreen(tasks: List<StudyTask>, add: () -> Unit, toggle: (Int, Boolean) -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
@@ -620,6 +645,38 @@ private fun currentStreak(sessions: List<StudySession>): Int {
     return count
 }
 
+private fun readExcelPlan(context: Context, uri: Uri): List<DailyPlanTask> {
+    val entries = mutableMapOf<String, String>()
+    java.util.zip.ZipInputStream(context.contentResolver.openInputStream(uri) ?: error("Dosya açılamadı")).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            if (entry.name == "xl/sharedStrings.xml" || entry.name == "xl/worksheets/sheet1.xml") entries[entry.name] = zip.readBytes().toString(Charsets.UTF_8)
+            zip.closeEntry(); entry = zip.nextEntry
+        }
+    }
+    val sheet = entries["xl/worksheets/sheet1.xml"] ?: error("Sayfa bulunamadı")
+    val shared = Regex("<si(?:\\s[^>]*)?>(.*?)</si>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(entries["xl/sharedStrings.xml"].orEmpty()).map { si ->
+        Regex("<t(?:\\s[^>]*)?>(.*?)</t>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(si.groupValues[1]).joinToString("") { xmlDecode(it.groupValues[1]) }
+    }.toList()
+    fun col(ref: String): Int { var n=0; ref.takeWhile { it.isLetter() }.uppercase().forEach { n=n*26+(it-'A'+1) }; return n-1 }
+    val rows = Regex("<row(?:\\s[^>]*)?>(.*?)</row>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(sheet).map { rm ->
+        val map=mutableMapOf<Int,String>()
+        Regex("<c\\b([^>]*)>(.*?)</c>|<c\\b([^>]*)/>", setOf(RegexOption.DOT_MATCHES_ALL)).findAll(rm.groupValues[1]).forEach { cell ->
+            val attrs=cell.groupValues[1].ifBlank { cell.groupValues[3] }; val body=cell.groupValues[2]
+            val ref=Regex("""r="([A-Z]+)\\d+"""").find(attrs)?.groupValues?.get(1) ?: return@forEach
+            val type=Regex("""t="([^"]+)"""").find(attrs)?.groupValues?.get(1).orEmpty()
+            val raw=Regex("<v(?:\\s[^>]*)?>(.*?)</v>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1)
+                ?: Regex("<t(?:\\s[^>]*)?>(.*?)</t>", setOf(RegexOption.DOT_MATCHES_ALL)).find(body)?.groupValues?.get(1).orEmpty()
+            map[col(ref)]=if(type=="s") shared.getOrNull(raw.toIntOrNull() ?: -1).orEmpty() else xmlDecode(raw)
+        }; map
+    }.toList()
+    if(rows.isEmpty()) error("Boş çalışma sayfası")
+    val dayCols=rows.first().mapNotNull { (index,header) -> planDays.firstOrNull { it.equals(header.trim(), ignoreCase=true) }?.let { index to it } }.toMap()
+    if(dayCols.isEmpty()) error("Gün başlıkları bulunamadı")
+    return rows.drop(1).flatMap { row -> dayCols.mapNotNull { (index,day) -> row[index]?.trim()?.takeIf { it.isNotEmpty() }?.let { DailyPlanTask(day,it) } } }
+}
+private fun xmlDecode(value: String) = value.replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replace("&quot;","\"").replace("&apos;","'")
+
 private fun queryDisplayName(context: Context, uri: Uri): String? {
     return try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -640,8 +697,19 @@ private fun openPdf(context: Context, file: StudyFile) {
 
 private fun writeTasks(items: List<StudyTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("title", it.title).put("done", it.done)) } }.toString()
 private fun readTasks(prefs: android.content.SharedPreferences): List<StudyTask> = readArray(prefs, "tasks") { StudyTask(it.getString("title") ?: "", it.optBoolean("done")) }
-private fun writeDailyPlan(items: List<DailyPlanTask>) = JSONArray().apply { items.forEach { put(JSONObject().put("day",it.day).put("title",it.title).put("done",it.done)) } }.toString()
-private fun readDailyPlan(prefs: android.content.SharedPreferences): List<DailyPlanTask> = readArray(prefs,"daily_plan") { DailyPlanTask(it.getString("day") ?: "Pazartesi",it.getString("title") ?: "",it.optBoolean("done",false)) }
+private fun writePlanHistory(history: Map<String, List<DailyPlanTask>>) = JSONObject().apply {
+    history.forEach { (week, items) -> put(week, JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("title", it.title).put("done", it.done)) } }) }
+}.toString()
+private fun readPlanHistory(prefs: android.content.SharedPreferences): Map<String, List<DailyPlanTask>> {
+    val raw = prefs.getString("plan_history", null) ?: return emptyMap()
+    return try {
+        val root = JSONObject(raw)
+        root.keys().asSequence().associateWith { week ->
+            val arr = root.getJSONArray(week)
+            (0 until arr.length()).map { i -> val item = arr.getJSONObject(i); DailyPlanTask(item.optString("day", "Pazartesi"), item.optString("title", ""), item.optBoolean("done", false)) }
+        }
+    } catch (_: Exception) { emptyMap() }
+}
 private fun writeLessons(items: List<Lesson>) = JSONArray().apply { items.forEach { put(JSONObject().put("day", it.day).put("time", it.time).put("subject", it.subject).put("endTime", it.endTime).put("teacher", it.teacher).put("room", it.room).put("completed", it.completed).put("priority", it.priority)) } }.toString()
 private fun readLessons(prefs: android.content.SharedPreferences): List<Lesson> = readArray(prefs, "lessons") { Lesson(it.getString("day") ?: "Pazartesi", it.getString("time") ?: "09:00", it.getString("subject") ?: "", it.optString("endTime", ""), it.optString("teacher", ""), it.optString("room", ""), it.optBoolean("completed", false), it.optBoolean("priority", false)) }
 private fun writeFiles(items: List<StudyFile>) = JSONArray().apply { items.forEach { put(JSONObject().put("name", it.name).put("uri", it.uri)) } }.toString()

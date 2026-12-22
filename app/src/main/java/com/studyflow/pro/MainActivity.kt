@@ -210,6 +210,12 @@ private fun StudyFlowApp(context: Context) {
             NavigationBar(page) { page = it }
         }
 
+        importMessage?.let { message ->
+            AlertDialog(onDismissRequest = { importMessage = null }, title = { Text("Excel aktarımı") },
+                text = { Text(message) },
+                confirmButton = { TextButton(onClick = { importMessage = null }) { Text("Tamam") } })
+        }
+
         if (showTaskDialog) {
             AlertDialog(
                 onDismissRequest = { showTaskDialog = false },
@@ -307,8 +313,6 @@ private fun HomeScreen(name: String, tasks: List<StudyTask>, sessions: List<Stud
 }
 
 @Composable
-
-@Composable
 private fun DailyProgramScreen(items: List<DailyPlanTask>, selectedWeek: String, weeks: List<String>, selectWeek: (String) -> Unit, toggle: (Int, Boolean) -> Unit, importExcel: () -> Unit, modifier: Modifier) {
     var selectedDay by remember { mutableStateOf(planDays[LocalDate.now().dayOfWeek.value - 1]) }
     var historyExpanded by remember { mutableStateOf(false) }
@@ -355,6 +359,7 @@ private fun DailyProgramScreen(items: List<DailyPlanTask>, selectedWeek: String,
     }
 }
 
+@Composable
 private fun TasksScreen(tasks: List<StudyTask>, add: () -> Unit, toggle: (Int, Boolean) -> Unit, delete: (Int) -> Unit, modifier: Modifier) {
     val orderedTasks = tasks.withIndex().sortedBy { it.value.done }
     val pendingCount = tasks.count { !it.done }

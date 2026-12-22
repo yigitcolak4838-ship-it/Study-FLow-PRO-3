@@ -12,22 +12,18 @@ android {
         applicationId = "com.studyflow.pro"
         minSdk = 24
         targetSdk = 35
-        versionCode = 30
-        versionName = "3.0.0"
+        versionCode = 40
+        versionName = "4.0.0"
     }
 
-    buildFeatures {
-        compose = true
-    }
+    buildFeatures { compose = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+    kotlinOptions { jvmTarget = "17" }
 }
 
 dependencies {

@@ -57,9 +57,11 @@ private fun renderStudyFlowWidget(context: Context, manager: AppWidgetManager, i
             else -> "SERİ & İSTATİSTİK"
         })
         views.setTextViewText(R.id.widget_body, body)
-        val intent = Intent(context, MainActivity::class.java).putExtra("widget_page", when(kind) {
-            "tasks" -> "Plan"; "focus" -> "Odak"; else -> "Ana Sayfa"
-        })
+        val intent = Intent(context, MainActivity::class.java)
+            .putExtra("widget_page", when(kind) {
+                "tasks" -> "Plan"; "focus" -> "Odak"; else -> "Ana Sayfa"
+            })
+            .putExtra("widget_start_focus", kind == "focus")
         val pending = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         views.setOnClickPendingIntent(R.id.widget_action, pending)
         views.setOnClickPendingIntent(R.id.widget_body, pending)

@@ -69,8 +69,10 @@ fun StudyFlow(context: Context) {
     var showAdd by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf("") }
     var durationInput by remember { mutableStateOf(prefs.getInt("focus_duration_minutes", 25).toString()) }
-    var seconds by remember { mutableIntStateOf(prefs.getInt("focus_duration_minutes", 25) * 60) }
-    var running by remember { mutableStateOf(false) }
+    var seconds by remember { mutableIntStateOf(if (startFocusFromWidget) ((prefs.getLong("focus_end_at", 0L) - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0) else prefs.getInt("focus_duration_minutes", 25) * 60) }
+    val launchIntent = (context as? MainActivity)?.intent
+    val startFocusFromWidget = launchIntent?.getBooleanExtra("widget_start_focus", false) == true
+    var running by remember { mutableStateOf(startFocusFromWidget) }
     var mode by remember { mutableStateOf("Odaklanma") }
     val alarmTone = remember { ToneGenerator(AudioManager.STREAM_ALARM, 100) }
     DisposableEffect(Unit) { onDispose { alarmTone.release() } }

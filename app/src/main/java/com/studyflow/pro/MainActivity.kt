@@ -202,7 +202,9 @@ fun StudyFlow(context: Context) {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            itemsIndexed(tasks) { index, task ->
+                            itemsIndexed(tasks.withIndex().sortedBy { it.value.done }) { _, indexedTask ->
+                                val index = indexedTask.index
+                                val task = indexedTask.value
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
@@ -380,7 +382,7 @@ fun StudyFlow(context: Context) {
                                                 Spacer(Modifier.weight(1f))
                                                 Text("${grouped[day]?.count { it.value.done } ?: 0}/${grouped[day]?.size ?: 0}", color = Muted, fontSize = 11.sp)
                                             }
-                                            grouped[day].orEmpty().forEach { indexed ->
+                                            grouped[day].orEmpty().sortedBy { it.value.done }.forEach { indexed ->
                                                 val index = indexed.index
                                                 val task = indexed.value
                                                 Row(
@@ -979,10 +981,15 @@ private fun scheduleFocusAlarm(context: Context, triggerAtMillis: Long) {
     val intent = Intent(context, FocusAlarmReceiver::class.java)
     val pending = PendingIntent.getBroadcast(context, FOCUS_ALARM_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        // Alarm-clock alarms remain exact on modern Android and are exempt from
+        // the ordinary exact-alarm special-access requirement.
+        val showIntent = PendingIntent.getActivity(
+            context, FOCUS_ALARM_REQUEST_CODE + 1,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), pending)
     } else {
         alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
     }

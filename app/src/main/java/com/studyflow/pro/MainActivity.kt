@@ -41,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
@@ -155,15 +157,11 @@ fun StudyFlow(context: Context) {
                 Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(48.dp).background(
-                        Brush.linearGradient(listOf(Color(0xFFB99AFF), Color(0xFF7045D8))),
-                        RoundedCornerShape(17.dp)
-                    ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("S", color = White, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                }
+                Image(
+                    painter = painterResource(id = R.drawable.ic_studyflow),
+                    contentDescription = "StudyFlow PRO",
+                    modifier = Modifier.size(48.dp)
+                )
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f)) {
                     Text("STUDYFLOW", color = White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, letterSpacing = 1.1.sp)
@@ -522,43 +520,43 @@ fun StudyFlow(context: Context) {
                 }
             }
 
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF120E1C))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+            NavigationBar(
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = Color(0xFF100D19),
+                contentColor = White,
+                tonalElevation = 10.dp
             ) {
                 listOf(
                     "Ana Sayfa", "Plan", "Görevler",
                     "Odak", "Konular", "Denemeler", "Profil"
-                ).forEach {
-                    Column(
-                        Modifier
-                            .clickable { page = it }
-                            .padding(horizontal = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            when (it) {
-                                "Ana Sayfa" -> "⌂"
-                                "Plan" -> "▦"
-                                "Görevler" -> "✓"
-                                "Odak" -> "◷"
-                                "Konular" -> "▤"
-                                "Denemeler" -> "▥"
-                                else -> "◎"
-                            },
-                            color = if (page == it) Purple else Muted,
-                            fontSize = 20.sp
+                ).forEach { destination ->
+                    NavigationBarItem(
+                        selected = page == destination,
+                        onClick = { page = destination },
+                        icon = {
+                            Text(
+                                when (destination) {
+                                    "Ana Sayfa" -> "⌂"
+                                    "Plan" -> "▦"
+                                    "Görevler" -> "✓"
+                                    "Odak" -> "◷"
+                                    "Konular" -> "▤"
+                                    "Denemeler" -> "▥"
+                                    else -> "◎"
+                                },
+                                fontSize = 19.sp
+                            )
+                        },
+                        label = { Text(destination, fontSize = 9.sp, maxLines = 1) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = White,
+                            selectedTextColor = Color(0xFFD5C4FF),
+                            indicatorColor = Color(0xFF3B2A5B),
+                            unselectedIconColor = Muted,
+                            unselectedTextColor = Muted
                         )
-                        Text(
-                            it,
-                            color = if (page == it) Purple else Muted,
-                            fontSize = 9.sp
-                        )
-                    }
+                    )
                 }
             }
         }

@@ -36,6 +36,9 @@ private val Green = Color(0xFF70D6AE)
 
 data class Task(val title: String, val done: Boolean = false)
 data class StudyTopic(val subject: String, val title: String, val status: String = "Başlanmadı")
+data class ExamResult(val name: String, val type: String, val date: String, val turkish: Double, val social: Double, val math: Double, val science: Double) {
+    val total: Double get() = turkish + social + math + science
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +57,14 @@ fun StudyFlow(context: Context) {
     var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var topics by remember { mutableStateOf(loadTopics(prefs)) }
+    var exams by remember { mutableStateOf(loadExams(prefs)) }
+    var showAddExam by remember { mutableStateOf(false) }
+    var examName by remember { mutableStateOf("") }
+    var examType by remember { mutableStateOf("TYT") }
+    var examTurkish by remember { mutableStateOf("") }
+    var examSocial by remember { mutableStateOf("") }
+    var examMath by remember { mutableStateOf("") }
+    var examScience by remember { mutableStateOf("") }
     var showAddTopic by remember { mutableStateOf(false) }
     var newTopicSubject by remember { mutableStateOf("") }
     var newTopicTitle by remember { mutableStateOf("") }
@@ -306,6 +317,68 @@ fun StudyFlow(context: Context) {
                 }
 
 
+                "Denemeler" -> {
+                    Column(Modifier.weight(1f).padding(18.dp)) {
+                        Heading("Deneme analizi", "Sonuçlarını kaydet, gelişimini gör")
+                        val average = if (exams.isEmpty()) 0.0 else exams.map { it.total }.average()
+                        val best = exams.maxOfOrNull { it.total } ?: 0.0
+                        val latest = exams.lastOrNull()
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CardBox(Modifier.weight(1f)) {
+                                Text("DENEME", color = Purple, fontSize = 10.sp)
+                                Text("${exams.size}", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("Kayıt", color = Muted, fontSize = 11.sp)
+                            }
+                            CardBox(Modifier.weight(1f)) {
+                                Text("ORTALAMA NET", color = Purple, fontSize = 10.sp)
+                                Text("%.2f".format(java.util.Locale("tr", "TR"), average), color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("Tüm denemeler", color = Muted, fontSize = 11.sp)
+                            }
+                            CardBox(Modifier.weight(1f)) {
+                                Text("EN İYİ NET", color = Purple, fontSize = 10.sp)
+                                Text("%.2f".format(java.util.Locale("tr", "TR"), best), color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text("Rekorun", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = { showAddExam = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Deneme sonucu ekle") }
+                        Spacer(Modifier.height(10.dp))
+                        if (latest != null) {
+                            CardBox {
+                                Text("SON DENEME", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(latest.name, color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text("${latest.type} • ${latest.date}", color = Muted, fontSize = 12.sp)
+                                Text("%.2f net".format(java.util.Locale("tr", "TR"), latest.total), color = Green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text("Deneme geçmişi", color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        if (exams.isEmpty()) {
+                            CardBox { Text("Henüz deneme kaydı yok. İlk sonucunu ekleyerek gelişimini takip etmeye başla.", color = Muted) }
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                itemsIndexed(exams.reversed()) { reverseIndex, exam ->
+                                    val index = exams.lastIndex - reverseIndex
+                                    CardBox {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(exam.name, color = White, fontWeight = FontWeight.SemiBold)
+                                                Text("${exam.type} • ${exam.date}", color = Muted, fontSize = 11.sp)
+                                            }
+                                            Text("%.2f net".format(java.util.Locale("tr", "TR"), exam.total), color = Green, fontWeight = FontWeight.Bold)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text("Türkçe ${exam.turkish}  •  Sosyal ${exam.social}  •  Matematik ${exam.math}  •  Fen ${exam.science}", color = Muted, fontSize = 11.sp)
+                                        TextButton(onClick = {
+                                            exams = exams.toMutableList().also { it.removeAt(index) }
+                                            prefs.edit().putString("exam_results", saveExams(exams)).apply()
+                                        }) { Text("Kaydı sil", color = Muted) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "Konular" -> {
                     Column(Modifier.weight(1f).padding(18.dp)) {
                         Heading("Konu takibi", "YKS hazırlığını adım adım takip et")
@@ -378,7 +451,7 @@ fun StudyFlow(context: Context) {
             ) {
                 listOf(
                     "Ana Sayfa", "Plan", "Görevler",
-                    "Odak", "Konular", "Profil"
+                    "Odak", "Konular", "Denemeler", "Profil"
                 ).forEach {
                     Column(
                         Modifier
@@ -393,6 +466,7 @@ fun StudyFlow(context: Context) {
                                 "Görevler" -> "✓"
                                 "Odak" -> "◷"
                                 "Konular" -> "▤"
+                                "Denemeler" -> "▥"
                                 else -> "◎"
                             },
                             color = if (page == it) Purple else Muted,
@@ -408,6 +482,43 @@ fun StudyFlow(context: Context) {
             }
         }
 
+
+        if (showAddExam) {
+            AlertDialog(
+                onDismissRequest = { showAddExam = false },
+                title = { Text("Deneme sonucu ekle") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("TYT", "AYT").forEach { type ->
+                                FilterChip(selected = examType == type, onClick = { examType = type }, label = { Text(type) })
+                            }
+                        }
+                        OutlinedTextField(value = examName, onValueChange = { examName = it }, label = { Text("Deneme adı") }, singleLine = true)
+                        Text("Netler", color = Purple, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(value = examTurkish, onValueChange = { examTurkish = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.') }, label = { Text(if (examType == "TYT") "Türkçe neti" else "Edebiyat / 1. alan neti") }, singleLine = true)
+                        OutlinedTextField(value = examSocial, onValueChange = { examSocial = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.') }, label = { Text(if (examType == "TYT") "Sosyal neti" else "Sosyal bilimler neti") }, singleLine = true)
+                        OutlinedTextField(value = examMath, onValueChange = { examMath = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.') }, label = { Text("Matematik neti") }, singleLine = true)
+                        OutlinedTextField(value = examScience, onValueChange = { examScience = it.filter { c -> c.isDigit() || c == '.' || c == ',' }.replace(',', '.') }, label = { Text(if (examType == "TYT") "Fen neti" else "Fen bilimleri neti") }, singleLine = true)
+                        Text("Tarih: ${java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("tr", "TR")).format(java.util.Date())}", color = Muted, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val values = listOf(examTurkish, examSocial, examMath, examScience).map { it.toDoubleOrNull() ?: 0.0 }
+                        if (examName.isNotBlank()) {
+                            exams = exams + ExamResult(examName.trim(), examType,
+                                java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("tr", "TR")).format(java.util.Date()),
+                                values[0], values[1], values[2], values[3])
+                            prefs.edit().putString("exam_results", saveExams(exams)).apply()
+                        }
+                        examName = ""; examTurkish = ""; examSocial = ""; examMath = ""; examScience = ""
+                        showAddExam = false
+                    }) { Text("Kaydet") }
+                },
+                dismissButton = { TextButton(onClick = { showAddExam = false }) { Text("Vazgeç") } }
+            )
+        }
 
         if (showAddTopic) {
             AlertDialog(
@@ -571,9 +682,9 @@ fun Heading(title: String, subtitle: String) {
 }
 
 @Composable
-fun CardBox(content: @Composable ColumnScope.() -> Unit) {
+fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Panel),
         shape = RoundedCornerShape(19.dp)
     ) {
@@ -629,6 +740,27 @@ private fun recordStudyDay(prefs: android.content.SharedPreferences) {
     val yesterday = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 86400000L)).toInt()
     val streak = if (previous == yesterday) prefs.getInt("streak_days", 0) + 1 else 1
     prefs.edit().putInt("last_study_day", today).putInt("streak_days", streak).apply()
+}
+
+fun saveExams(exams: List<ExamResult>): String {
+    val array = JSONArray()
+    exams.forEach { exam ->
+        array.put(JSONObject().put("name", exam.name).put("type", exam.type).put("date", exam.date)
+            .put("turkish", exam.turkish).put("social", exam.social).put("math", exam.math).put("science", exam.science))
+    }
+    return array.toString()
+}
+
+fun loadExams(prefs: android.content.SharedPreferences): List<ExamResult> {
+    val raw = prefs.getString("exam_results", null) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val obj = array.getJSONObject(i)
+            ExamResult(obj.optString("name"), obj.optString("type", "TYT"), obj.optString("date"),
+                obj.optDouble("turkish"), obj.optDouble("social"), obj.optDouble("math"), obj.optDouble("science"))
+        }
+    } catch (_: Exception) { emptyList() }
 }
 
 fun saveTopics(topics: List<StudyTopic>): String {

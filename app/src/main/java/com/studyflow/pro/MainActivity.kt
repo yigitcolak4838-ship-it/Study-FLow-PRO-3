@@ -233,10 +233,7 @@ fun StudyFlow(context: Context) {
                                         color = if (task.done) Muted else White
                                     )
 
-                                    if (task.done) {
-                                        Text("+10 XP", color = Green,
-                                            fontSize = 11.sp)
-                                    }
+
                                 }
                             }
                         }

@@ -1,6 +1,18 @@
 package com.studyflow.pro
 
 import android.os.Bundle
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.os.Build
 import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -49,6 +61,9 @@ data class MockExam(val name: String, val date: String, val tyt: Float, val ayt:
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 9001)
+        }
         setContent { StudyFlow(this) }
     }
 }
@@ -99,7 +114,9 @@ fun StudyFlow(context: Context) {
 
     LaunchedEffect(running) {
         if (running && prefs.getLong("focus_end_at", 0L) <= System.currentTimeMillis()) {
-            prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()
+            val endAt = System.currentTimeMillis() + seconds * 1000L
+            prefs.edit().putLong("focus_end_at", endAt).apply()
+            scheduleFocusAlarm(context, endAt)
         }
         while (running && seconds > 0) {
             delay(1000)
@@ -305,9 +322,12 @@ fun StudyFlow(context: Context) {
                                 if (running) {
                                     running = false
                                     prefs.edit().remove("focus_end_at").apply()
+                                    cancelFocusAlarm(context)
                                 } else {
                                     running = true
-                                    prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()
+                                    val endAt = System.currentTimeMillis() + seconds * 1000L
+                                    prefs.edit().putLong("focus_end_at", endAt).apply()
+                                    scheduleFocusAlarm(context, endAt)
                                 }
                                 refreshStudyFlowWidgets(context)
                             },
@@ -318,6 +338,8 @@ fun StudyFlow(context: Context) {
 
                         TextButton(onClick = {
                             running = false
+                            prefs.edit().remove("focus_end_at").apply()
+                            cancelFocusAlarm(context)
                             seconds = if (mode == "Mola") 300 else prefs.getInt("focus_duration_minutes", 25) * 60
                         }) {
                             Text("Sıfırla", color = Muted)
@@ -894,5 +916,57 @@ fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
         result.distinctBy { it.title.lowercase(java.util.Locale("tr")) }
     } catch (_: Exception) {
         emptyList()
+    }
+}
+
+private const val FOCUS_ALARM_REQUEST_CODE = 4401
+private const val FOCUS_NOTIFICATION_CHANNEL = "studyflow_focus_alarm"
+
+private fun scheduleFocusAlarm(context: Context, triggerAtMillis: Long) {
+    val intent = Intent(context, FocusAlarmReceiver::class.java)
+    val pending = PendingIntent.getBroadcast(context, FOCUS_ALARM_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+    } else {
+        alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
+    }
+}
+
+private fun cancelFocusAlarm(context: Context) {
+    val intent = Intent(context, FocusAlarmReceiver::class.java)
+    val pending = PendingIntent.getBroadcast(context, FOCUS_ALARM_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+}
+
+class FocusAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            val channel = NotificationChannel(FOCUS_NOTIFICATION_CHANNEL, "Odak süresi alarmları", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Odak seansı bittiğinde sesli uyarı verir"
+                enableVibration(true)
+                setSound(sound, attributes)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, FOCUS_NOTIFICATION_CHANNEL)
+        } else {
+            Notification.Builder(context).setPriority(Notification.PRIORITY_MAX).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+        }
+        val notification = builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Odak süren tamamlandı!")
+            .setContentText("Kısa bir mola verebilirsin.")
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_ALARM)
+            .build()
+        if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            manager.notify(FOCUS_ALARM_REQUEST_CODE, notification)
+        }
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_tasks_description">Bugünkü ders programı ve görevler</string>
+    <string name="widget_countdown_description">TYT ve AYT geri sayımı</string>
+    <string name="widget_focus_description">Odaklanma sayacı</string>
+    <string name="widget_streak_description">Günlük seri ve çalışma istatistikleri</string>
+</resources>

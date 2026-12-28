@@ -60,6 +60,7 @@ fun StudyFlow(context: Context) {
         while (running && seconds > 0) {
             delay(1000)
             seconds--
+            if (seconds % 60 == 0) refreshStudyFlowWidgets(context)
         }
         if (seconds == 0) { running = false; prefs.edit().remove("focus_end_at").apply(); refreshStudyFlowWidgets(context) }
     }

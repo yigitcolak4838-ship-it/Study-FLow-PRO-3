@@ -20,12 +20,14 @@ private fun renderStudyFlowWidget(context: Context, manager: AppWidgetManager, i
                 val raw = prefs.getString("tasks", "[]") ?: "[]"
                 try {
                     val arr = JSONArray(raw)
-                    val lines = (0 until minOf(arr.length(), 4)).map { i ->
-                        val item = arr.getJSONObject(i)
+                    val today = SimpleDateFormat("EEEE", Locale("tr", "TR")).format(Date())
+                    val todays = (0 until arr.length()).map { arr.getJSONObject(it) }
+                        .filter { it.optString("day").equals(today, ignoreCase = true) || it.optString("day").isBlank() }
+                    val lines = todays.take(3).map { item ->
                         (if (item.optBoolean("done")) "✓ " else "○ ") + item.optString("title")
                     }
-                    if (lines.isEmpty()) "Bugün için görev eklenmemiş."
-                    else lines.joinToString("\n") + "\n\n" + (0 until arr.length()).count { arr.getJSONObject(it).optBoolean("done") } + "/" + arr.length() + " tamamlandı"
+                    if (todays.isEmpty()) "$today için görev yok. Haftalık planını kontrol et."
+                    else lines.joinToString("\\n") + "\\n\\n" + todays.count { it.optBoolean("done") } + "/" + todays.size + " tamamlandı"
                 } catch (_: Exception) { "Görevlerin yüklenemedi. Uygulamayı aç." }
             }
             "countdown" -> {

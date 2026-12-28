@@ -68,16 +68,19 @@ fun StudyFlow(context: Context) {
     var newTopicTitle by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf("") }
-    var durationInput by remember { mutableStateOf(prefs.getInt("focus_duration_minutes", 25).toString()) }
-    var seconds by remember { mutableIntStateOf(if (startFocusFromWidget) ((prefs.getLong("focus_end_at", 0L) - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0) else prefs.getInt("focus_duration_minutes", 25) * 60) }
     val launchIntent = (context as? MainActivity)?.intent
     val startFocusFromWidget = launchIntent?.getBooleanExtra("widget_start_focus", false) == true
+    var durationInput by remember { mutableStateOf(prefs.getInt("focus_duration_minutes", 25).toString()) }
+    var seconds by remember { mutableIntStateOf(if (startFocusFromWidget) ((prefs.getLong("focus_end_at", 0L) - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(0).takeIf { it > 0 } ?: prefs.getInt("focus_duration_minutes", 25) * 60 else prefs.getInt("focus_duration_minutes", 25) * 60) }
     var running by remember { mutableStateOf(startFocusFromWidget) }
     var mode by remember { mutableStateOf("Odaklanma") }
     val alarmTone = remember { ToneGenerator(AudioManager.STREAM_ALARM, 100) }
     DisposableEffect(Unit) { onDispose { alarmTone.release() } }
 
     LaunchedEffect(running) {
+        if (running && prefs.getLong("focus_end_at", 0L) <= System.currentTimeMillis()) {
+            prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()
+        }
         while (running && seconds > 0) {
             delay(1000)
             seconds--

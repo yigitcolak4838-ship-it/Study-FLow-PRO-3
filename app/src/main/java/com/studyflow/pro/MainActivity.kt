@@ -224,7 +224,16 @@ fun StudyFlow(context: Context) {
                         Spacer(Modifier.height(30.dp))
 
                         Button(
-                            onClick = {\n                                if (running) {\n                                    running = false\n                                    prefs.edit().remove("focus_end_at").apply()\n                                } else {\n                                    running = true\n                                    prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()\n                                }\n                                refreshStudyFlowWidgets(context)\n                            },
+                            onClick = {
+                                if (running) {
+                                    running = false
+                                    prefs.edit().remove("focus_end_at").apply()
+                                } else {
+                                    running = true
+                                    prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()
+                                }
+                                refreshStudyFlowWidgets(context)
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (running) "Duraklat" else "Başlat")

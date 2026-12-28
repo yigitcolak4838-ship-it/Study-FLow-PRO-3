@@ -968,7 +968,7 @@ fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
                 }
             }
         }
-        result.distinctBy { it.title.lowercase(java.util.Locale("tr")) }
+        result.distinctBy { "${it.day}|${it.title.lowercase(java.util.Locale("tr"))}" }
     } catch (_: Exception) {
         emptyList()
     }

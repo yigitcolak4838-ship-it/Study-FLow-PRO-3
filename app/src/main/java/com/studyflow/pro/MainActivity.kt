@@ -161,7 +161,7 @@ fun StudyFlow(context: Context) {
 
             when (page) {
                 "Ana Sayfa" -> {
-                    Home(tasks, prefs.getInt("streak_days", 0), Modifier.weight(1f)) {
+                    Home(tasks, prefs.getInt("streak_days", 0), profileName, Modifier.weight(1f)) {
                         page = it
                     }
                 }
@@ -442,7 +442,10 @@ fun StudyFlow(context: Context) {
                         CardBox {
                             Text("Profil bilgileri", color = White, fontSize = 20.sp)
                             OutlinedTextField(value = profileName, onValueChange = { profileName = it }, label = { Text("Adın") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Button(onClick = { prefs.edit().putString("profile_name", profileName.trim().ifBlank { "Öğrenci" }).apply() }) { Text("Profili kaydet") }
+                            Button(onClick = {
+                                profileName = profileName.trim().ifBlank { "Öğrenci" }
+                                prefs.edit().putString("profile_name", profileName).apply()
+                            }) { Text("Profili kaydet") }
                             Text("Çalışma istatistikleri", color = White, fontSize = 20.sp)
                             Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Purple)
                             Text("${tasks.count { it.done }} görev tamamlandı", color = Muted)
@@ -649,6 +652,7 @@ fun loadMockExams(prefs: android.content.SharedPreferences): List<MockExam> {
 fun Home(
     tasks: List<Task>,
     streak: Int,
+    profileName: String,
     modifier: Modifier = Modifier,
     navigate: (String) -> Unit
 ) {
@@ -659,7 +663,7 @@ fun Home(
     ) {
         item {
             Text(
-                "Hoş geldin 👋",
+                "Hoş geldin, $profileName 👋",
                 color = White,
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Bold

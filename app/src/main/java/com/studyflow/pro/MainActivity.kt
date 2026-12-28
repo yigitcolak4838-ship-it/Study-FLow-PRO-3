@@ -115,7 +115,9 @@ fun StudyFlow(context: Context) {
     LaunchedEffect(running) {
         if (running && prefs.getLong("focus_end_at", 0L) <= System.currentTimeMillis()) {
             val endAt = System.currentTimeMillis() + seconds * 1000L
-            prefs.edit().putLong("focus_end_at", endAt).apply()
+            val edit = prefs.edit().putLong("focus_end_at", endAt)
+            if (mode == "Odaklanma" && prefs.getLong("focus_started_at", 0L) <= 0L) edit.putLong("focus_started_at", System.currentTimeMillis())
+            edit.apply()
             scheduleFocusAlarm(context, endAt)
         }
         while (running && seconds > 0) {
@@ -125,6 +127,7 @@ fun StudyFlow(context: Context) {
         }
         if (seconds == 0) {
             running = false
+            recordFocusTime(prefs)
             prefs.edit().remove("focus_end_at").apply()
             alarmTone.startTone(ToneGenerator.TONE_PROP_ACK, 3500)
             refreshStudyFlowWidgets(context)
@@ -252,8 +255,11 @@ fun StudyFlow(context: Context) {
                                 FilterChip(
                                     selected = mode == it,
                                     onClick = {
-                                        mode = it
+                                        if (running && mode == "Odaklanma") recordFocusTime(prefs)
                                         running = false
+                                        prefs.edit().remove("focus_end_at").apply()
+                                        cancelFocusAlarm(context)
+                                        mode = it
                                         seconds = if (it == "Mola") 300 else prefs.getInt("focus_duration_minutes", 25) * 60
                                     },
                                     label = { Text(it) }
@@ -317,13 +323,17 @@ fun StudyFlow(context: Context) {
                         Button(
                             onClick = {
                                 if (running) {
+                                    if (mode == "Odaklanma") recordFocusTime(prefs)
                                     running = false
                                     prefs.edit().remove("focus_end_at").apply()
                                     cancelFocusAlarm(context)
                                 } else {
                                     running = true
-                                    val endAt = System.currentTimeMillis() + seconds * 1000L
-                                    prefs.edit().putLong("focus_end_at", endAt).apply()
+                                    val now = System.currentTimeMillis()
+                                    val endAt = now + seconds * 1000L
+                                    val edit = prefs.edit().putLong("focus_end_at", endAt)
+                                    if (mode == "Odaklanma") edit.putLong("focus_started_at", now)
+                                    edit.apply()
                                     scheduleFocusAlarm(context, endAt)
                                 }
                                 refreshStudyFlowWidgets(context)
@@ -334,6 +344,7 @@ fun StudyFlow(context: Context) {
                         }
 
                         TextButton(onClick = {
+                            if (running && mode == "Odaklanma") recordFocusTime(prefs)
                             running = false
                             prefs.edit().remove("focus_end_at").apply()
                             cancelFocusAlarm(context)
@@ -469,6 +480,8 @@ fun StudyFlow(context: Context) {
                             Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Purple)
                             Text("${tasks.count { it.done }} görev tamamlandı", color = Muted)
                             Text("${tasks.size} haftalık görev", color = Muted)
+                            val totalFocusMinutes = prefs.getLong("total_focus_seconds", 0L) / 60L
+                            Text("Toplam odak süresi: ${totalFocusMinutes / 60} sa ${totalFocusMinutes % 60} dk", color = Muted)
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = {
                                 val cal = java.util.Calendar.getInstance()
@@ -940,6 +953,7 @@ private fun cancelFocusAlarm(context: Context) {
 
 class FocusAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        recordFocusTime(context.getSharedPreferences("studyflow", Context.MODE_PRIVATE))
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -965,5 +979,17 @@ class FocusAlarmReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             manager.notify(FOCUS_ALARM_REQUEST_CODE, notification)
         }
+    }
+}
+
+private fun recordFocusTime(prefs: android.content.SharedPreferences) {
+    synchronized(prefs) {
+        val startedAt = prefs.getLong("focus_started_at", 0L)
+        if (startedAt <= 0L) return
+        val scheduledEnd = prefs.getLong("focus_end_at", 0L)
+        val stoppedAt = if (scheduledEnd > 0L) minOf(System.currentTimeMillis(), scheduledEnd) else System.currentTimeMillis()
+        val elapsedSeconds = (stoppedAt - startedAt).coerceAtLeast(0L)
+        val totalSeconds = prefs.getLong("total_focus_seconds", 0L)
+        prefs.edit().putLong("total_focus_seconds", totalSeconds + elapsedSeconds).remove("focus_started_at").commit()
     }
 }

@@ -7,6 +7,7 @@ import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +38,7 @@ private val Green = Color(0xFF70D6AE)
 
 data class Task(val title: String, val done: Boolean = false)
 data class StudyTopic(val subject: String, val title: String, val status: String = "Başlanmadı")
+data class MockExam(val name: String, val date: String, val tyt: Float, val ayt: Float)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +57,12 @@ fun StudyFlow(context: Context) {
     var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var topics by remember { mutableStateOf(loadTopics(prefs)) }
+    var exams by remember { mutableStateOf(loadMockExams(prefs)) }
+    var showAddExam by remember { mutableStateOf(false) }
+    var examName by remember { mutableStateOf("") }
+    var examDate by remember { mutableStateOf(java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale("tr")).format(java.util.Date())) }
+    var examTyt by remember { mutableStateOf("") }
+    var examAyt by remember { mutableStateOf("") }
     var showAddTopic by remember { mutableStateOf(false) }
     var newTopicSubject by remember { mutableStateOf("") }
     var newTopicTitle by remember { mutableStateOf("") }
@@ -306,6 +315,50 @@ fun StudyFlow(context: Context) {
                 }
 
 
+
+                "Denemeler" -> {
+                    Column(Modifier.weight(1f).padding(18.dp)) {
+                        Heading("Deneme takibi", "Netlerini tarihe göre karşılaştır")
+                        Button(onClick = { showAddExam = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Deneme ekle") }
+                        Spacer(Modifier.height(12.dp))
+                        if (exams.isEmpty()) {
+                            CardBox { Text("Henüz deneme eklenmedi. İlk denemeni eklediğinde TYT ve AYT netlerin tarihli grafikte görünecek.", color = Muted) }
+                        } else {
+                            val ordered = exams.sortedBy { examDateKey(it.date) }
+                            CardBox {
+                                Text("NET GELİŞİM GRAFİĞİ", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    Text("● TYT", color = Purple, fontSize = 12.sp)
+                                    Text("● AYT", color = Green, fontSize = 12.sp)
+                                }
+                                MockExamChart(ordered)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(ordered.first().date, color = Muted, fontSize = 10.sp)
+                                    if (ordered.size > 1) Text(ordered.last().date, color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Text("DENEME GEÇMİŞİ", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                itemsIndexed(exams.sortedByDescending { examDateKey(it.date) }) { _, exam ->
+                                    CardBox {
+                                        Text(exam.name, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Text(exam.date, color = Muted, fontSize = 11.sp)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("TYT: %.2f net".format(exam.tyt), color = Purple)
+                                            Text("AYT: %.2f net".format(exam.ayt), color = Green)
+                                        }
+                                        TextButton(onClick = {
+                                            exams = exams.filterNot { it == exam }
+                                            prefs.edit().putString("mock_exams", saveMockExams(exams)).apply()
+                                        }) { Text("Sil", color = Muted) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 "Konular" -> {
                     Column(Modifier.weight(1f).padding(18.dp)) {
                         Heading("Konu takibi", "YKS hazırlığını adım adım takip et")
@@ -378,7 +431,7 @@ fun StudyFlow(context: Context) {
             ) {
                 listOf(
                     "Ana Sayfa", "Plan", "Görevler",
-                    "Odak", "Konular", "Profil"
+                    "Odak", "Konular", "Denemeler", "Profil"
                 ).forEach {
                     Column(
                         Modifier
@@ -393,6 +446,7 @@ fun StudyFlow(context: Context) {
                                 "Görevler" -> "✓"
                                 "Odak" -> "◷"
                                 "Konular" -> "▤"
+                                "Denemeler" -> "▥"
                                 else -> "◎"
                             },
                             color = if (page == it) Purple else Muted,
@@ -408,6 +462,35 @@ fun StudyFlow(context: Context) {
             }
         }
 
+
+
+        if (showAddExam) {
+            AlertDialog(
+                onDismissRequest = { showAddExam = false },
+                title = { Text("Deneme ekle") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        OutlinedTextField(value = examName, onValueChange = { examName = it }, label = { Text("Deneme adı") }, singleLine = true)
+                        OutlinedTextField(value = examDate, onValueChange = { examDate = it }, label = { Text("Tarih (gg.aa.yyyy)") }, singleLine = true)
+                        OutlinedTextField(value = examTyt, onValueChange = { examTyt = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, label = { Text("TYT toplam net") }, singleLine = true)
+                        OutlinedTextField(value = examAyt, onValueChange = { examAyt = it.filter { c -> c.isDigit() || c == '.' || c == ',' } }, label = { Text("AYT toplam net") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val tyt = examTyt.replace(',', '.').toFloatOrNull()
+                        val ayt = examAyt.replace(',', '.').toFloatOrNull()
+                        if (examName.isNotBlank() && examDate.matches(Regex("\\d{2}\\.\\d{2}\\.\\d{4}")) && tyt != null && ayt != null) {
+                            exams = exams + MockExam(examName.trim(), examDate, tyt, ayt)
+                            prefs.edit().putString("mock_exams", saveMockExams(exams)).apply()
+                            examName = ""; examTyt = ""; examAyt = ""
+                            showAddExam = false
+                        }
+                    }) { Text("Kaydet") }
+                },
+                dismissButton = { TextButton(onClick = { showAddExam = false }) { Text("Vazgeç") } }
+            )
+        }
 
         if (showAddTopic) {
             AlertDialog(
@@ -471,6 +554,55 @@ fun StudyFlow(context: Context) {
     }
 }
 
+
+@Composable
+fun MockExamChart(exams: List<MockExam>) {
+    val maxValue = (exams.maxOfOrNull { maxOf(it.tyt, it.ayt) } ?: 10f).coerceAtLeast(10f) * 1.15f
+    Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+        val left = 12f; val right = size.width - 12f; val top = 12f; val bottom = size.height - 12f
+        fun point(index: Int, value: Float): Offset {
+            val x = if (exams.size == 1) (left + right) / 2f else left + (right-left) * index / (exams.size-1)
+            return Offset(x, bottom - (value / maxValue) * (bottom-top))
+        }
+        for (grid in 0..4) {
+            val y = top + (bottom-top) * grid / 4f
+            drawLine(Color(0xFF40364F), Offset(left,y), Offset(right,y), 1f)
+        }
+        val tytPoints = exams.mapIndexed { i,e -> point(i,e.tyt) }
+        val aytPoints = exams.mapIndexed { i,e -> point(i,e.ayt) }
+        for (i in 0 until exams.size-1) {
+            drawLine(Purple, tytPoints[i], tytPoints[i+1], 4f)
+            drawLine(Green, aytPoints[i], aytPoints[i+1], 4f)
+        }
+        tytPoints.forEach { drawCircle(Purple, 5f, it) }
+        aytPoints.forEach { drawCircle(Green, 5f, it) }
+    }
+}
+
+fun examDateKey(value: String): String {
+    return try {
+        val p = value.split(".")
+        "${p[2]}${p[1].padStart(2,'0')}${p[0].padStart(2,'0')}"
+    } catch (_: Exception) { value }
+}
+
+fun saveMockExams(exams: List<MockExam>): String {
+    val array = JSONArray()
+    exams.forEach { array.put(JSONObject().put("name",it.name).put("date",it.date).put("tyt",it.tyt.toDouble()).put("ayt",it.ayt.toDouble())) }
+    return array.toString()
+}
+
+fun loadMockExams(prefs: android.content.SharedPreferences): List<MockExam> {
+    val raw = prefs.getString("mock_exams", null) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            MockExam(o.getString("name"),o.getString("date"),o.getDouble("tyt").toFloat(),o.getDouble("ayt").toFloat())
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
 @Composable
 fun Home(
     tasks: List<Task>,
@@ -529,7 +661,7 @@ fun Home(
             )
         }
 
-        items(listOf("Görevler", "Odak", "Plan", "Konular")) {
+        items(listOf("Görevler", "Odak", "Plan", "Konular", "Denemeler")) {
             CardBox {
                 Row(
                     Modifier

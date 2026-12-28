@@ -47,7 +47,7 @@ fun StudyFlow(context: Context) {
         context.getSharedPreferences("studyflow", Context.MODE_PRIVATE)
     }
 
-    var page by remember { mutableStateOf("Ana Sayfa") }
+    var page by remember { mutableStateOf((context as? MainActivity)?.intent?.getStringExtra("widget_page") ?: "Ana Sayfa") }
     var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var showAdd by remember { mutableStateOf(false) }
@@ -61,7 +61,7 @@ fun StudyFlow(context: Context) {
             delay(1000)
             seconds--
         }
-        if (seconds == 0) running = false
+        if (seconds == 0) { running = false; prefs.edit().remove("focus_end_at").apply(); refreshStudyFlowWidgets(context) }
     }
 
     MaterialTheme(
@@ -224,7 +224,7 @@ fun StudyFlow(context: Context) {
                         Spacer(Modifier.height(30.dp))
 
                         Button(
-                            onClick = { running = !running },
+                            onClick = {\n                                if (running) {\n                                    running = false\n                                    prefs.edit().remove("focus_end_at").apply()\n                                } else {\n                                    running = true\n                                    prefs.edit().putLong("focus_end_at", System.currentTimeMillis() + seconds * 1000L).apply()\n                                }\n                                refreshStudyFlowWidgets(context)\n                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(if (running) "Duraklat" else "Başlat")
@@ -265,13 +265,21 @@ fun StudyFlow(context: Context) {
                     Column(Modifier.weight(1f).padding(20.dp)) {
                         Heading("Profilim", "Gelişimini takip et")
                         CardBox {
-                            Text("Seviye ${xp / 100 + 1}",
-                                color = White, fontSize = 22.sp)
-                            Text("$xp XP", color = Purple)
-                            Text(
-                                "${tasks.count { it.done }} görev tamamlandı",
-                                color = Muted
-                            )
+                            Text("Çalışma istatistikleri", color = White, fontSize = 20.sp)
+                            Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Purple)
+                            Text("${tasks.count { it.done }} görev tamamlandı", color = Muted)
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = {
+                                val cal = java.util.Calendar.getInstance()
+                                val current = prefs.getLong("exam_date_millis", 0L)
+                                if (current > 0L) cal.timeInMillis = current
+                                android.app.DatePickerDialog(context, { _, year, month, day ->
+                                    val selected = java.util.Calendar.getInstance()
+                                    selected.set(year, month, day, 23, 59, 0)
+                                    prefs.edit().putLong("exam_date_millis", selected.timeInMillis).apply()
+                                    refreshStudyFlowWidgets(context)
+                                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+                            }) { Text("YKS tarihini ayarla") }
                         }
                     }
                 }
@@ -501,4 +509,14 @@ fun loadTasks(prefs: android.content.SharedPreferences): List<Task> {
     } catch (_: Exception) {
         emptyList()
     }
+}
+
+
+private fun recordStudyDay(prefs: android.content.SharedPreferences) {
+    val today = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date()).toInt()
+    val previous = prefs.getInt("last_study_day", 0)
+    if (previous == today) return
+    val yesterday = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 86400000L)).toInt()
+    val streak = if (previous == yesterday) prefs.getInt("streak_days", 0) + 1 else 1
+    prefs.edit().putInt("last_study_day", today).putInt("streak_days", streak).apply()
 }

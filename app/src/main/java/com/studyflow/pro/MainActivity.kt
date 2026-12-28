@@ -54,7 +54,7 @@ private val White = Color(0xFFF8F5FF)
 private val Muted = Color(0xFFB7AEC9)
 private val Green = Color(0xFF72E0B8)
 
-data class Task(val title: String, val done: Boolean = false)
+data class Task(val title: String, val done: Boolean = false, val day: String = "")
 data class StudyTopic(val subject: String, val title: String, val status: String = "Başlanmadı")
 data class MockExam(val name: String, val date: String, val tyt: Float, val ayt: Float)
 
@@ -366,16 +366,39 @@ fun StudyFlow(context: Context) {
                         if (tasks.isEmpty()) {
                             CardBox { Text("Henüz haftalık görev yok. Excel dosyanı yükleyerek başlayabilirsin.", color = Muted) }
                         } else {
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                itemsIndexed(tasks) { index, task ->
-                                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(checked = task.done, onCheckedChange = { checked ->
-                                            tasks = tasks.toMutableList().also { it[index] = task.copy(done = checked) }
-                                            prefs.edit().putString("tasks", saveTasks(tasks)).apply()
-                                            if (checked && !task.done) recordStudyDay(prefs)
-                                            refreshStudyFlowWidgets(context)
-                                        })
-                                        Text(task.title, color = if (task.done) Muted else White, modifier = Modifier.weight(1f))
+                            val dayOrder = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar", "Diğer")
+                            val grouped = tasks.withIndex().groupBy { (_, task) ->
+                                task.day.ifBlank { "Diğer" }
+                            }
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                dayOrder.filter { grouped.containsKey(it) }.forEach { day ->
+                                    item(key = "day-$day") {
+                                        Column(
+                                            Modifier.fillMaxWidth().background(Color(0xFF211A31), RoundedCornerShape(18.dp)).padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(day.uppercase(java.util.Locale("tr")), color = Purple, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                                                Spacer(Modifier.weight(1f))
+                                                Text("${grouped[day]?.count { it.value.done } ?: 0}/${grouped[day]?.size ?: 0}", color = Muted, fontSize = 11.sp)
+                                            }
+                                            grouped[day].orEmpty().forEach { indexed ->
+                                                val index = indexed.index
+                                                val task = indexed.value
+                                                Row(
+                                                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Checkbox(checked = task.done, onCheckedChange = { checked ->
+                                                        tasks = tasks.toMutableList().also { it[index] = task.copy(done = checked) }
+                                                        prefs.edit().putString("tasks", saveTasks(tasks)).apply()
+                                                        if (checked && !task.done) recordStudyDay(prefs)
+                                                        refreshStudyFlowWidgets(context)
+                                                    })
+                                                    Text(task.title, color = if (task.done) Muted else White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -810,6 +833,7 @@ fun saveTasks(tasks: List<Task>): String {
             JSONObject()
                 .put("title", it.title)
                 .put("done", it.done)
+                .put("day", it.day)
         )
     }
     return array.toString()
@@ -832,7 +856,8 @@ fun loadTasks(prefs: android.content.SharedPreferences): List<Task> {
             val obj = array.getJSONObject(it)
             Task(
                 obj.getString("title"),
-                obj.getBoolean("done")
+                obj.getBoolean("done"),
+                obj.optString("day", "")
             )
         }
     } catch (_: Exception) {
@@ -869,6 +894,17 @@ fun loadTopics(prefs: android.content.SharedPreferences): List<StudyTopic> {
     } catch (_: Exception) { emptyList() }
 }
 
+
+private fun dayName(value: String): String = when (value.lowercase(java.util.Locale("tr")).trim().trimEnd(':')) {
+    "pazartesi" -> "Pazartesi"
+    "salı", "sali" -> "Salı"
+    "çarşamba", "carsamba" -> "Çarşamba"
+    "perşembe", "persembe" -> "Perşembe"
+    "cuma" -> "Cuma"
+    "cumartesi" -> "Cumartesi"
+    "pazar" -> "Pazar"
+    else -> value.trim()
+}
 
 fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
     return try {
@@ -928,7 +964,7 @@ fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
                 val day = dayByColumn[column] ?: return@forEach
                 val timeOnly = value.length in 4..5 && value.count { it == ':' || it == '.' } == 1
                 if (value.lowercase(java.util.Locale("tr")).trim().trimEnd(':') !in dayNames && !timeOnly) {
-                    result += Task("$day: $value")
+                    result += Task(value, false, dayName(day))
                 }
             }
         }

@@ -58,6 +58,7 @@ fun StudyFlow(context: Context) {
     }
 
     var page by remember { mutableStateOf((context as? MainActivity)?.intent?.getStringExtra("widget_page") ?: "Ana Sayfa") }
+    var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var profileName by remember { mutableStateOf(prefs.getString("profile_name", "Öğrenci") ?: "Öğrenci") }
     var importMessage by remember { mutableStateOf("") }
     val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -73,7 +74,6 @@ fun StudyFlow(context: Context) {
             }
         }
     }
-    var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var topics by remember { mutableStateOf(loadTopics(prefs)) }
     var exams by remember { mutableStateOf(loadMockExams(prefs)) }
     var showAddExam by remember { mutableStateOf(false) }

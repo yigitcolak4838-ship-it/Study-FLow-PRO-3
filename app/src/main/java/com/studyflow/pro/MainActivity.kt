@@ -115,7 +115,9 @@ fun StudyFlow(context: Context) {
     LaunchedEffect(running) {
         if (running && prefs.getLong("focus_end_at", 0L) <= System.currentTimeMillis()) {
             val endAt = System.currentTimeMillis() + seconds * 1000L
-            prefs.edit().putLong("focus_end_at", endAt).apply()
+            val edit = prefs.edit().putLong("focus_end_at", endAt)
+            if (mode == "Odaklanma" && prefs.getLong("focus_started_at", 0L) <= 0L) edit.putLong("focus_started_at", System.currentTimeMillis())
+            edit.apply()
             scheduleFocusAlarm(context, endAt)
         }
         while (running && seconds > 0) {
@@ -253,8 +255,11 @@ fun StudyFlow(context: Context) {
                                 FilterChip(
                                     selected = mode == it,
                                     onClick = {
-                                        mode = it
+                                        if (running && mode == "Odaklanma") recordFocusTime(prefs)
                                         running = false
+                                        prefs.edit().remove("focus_end_at").apply()
+                                        cancelFocusAlarm(context)
+                                        mode = it
                                         seconds = if (it == "Mola") 300 else prefs.getInt("focus_duration_minutes", 25) * 60
                                     },
                                     label = { Text(it) }
@@ -339,6 +344,7 @@ fun StudyFlow(context: Context) {
                         }
 
                         TextButton(onClick = {
+                            if (running && mode == "Odaklanma") recordFocusTime(prefs)
                             running = false
                             prefs.edit().remove("focus_end_at").apply()
                             cancelFocusAlarm(context)

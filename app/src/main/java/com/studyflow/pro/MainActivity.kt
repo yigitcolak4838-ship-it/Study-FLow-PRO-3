@@ -35,6 +35,7 @@ private val Muted = Color(0xFFAAA2B9)
 private val Green = Color(0xFF70D6AE)
 
 data class Task(val title: String, val done: Boolean = false)
+data class StudyTopic(val subject: String, val title: String, val status: String = "Başlanmadı")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +53,10 @@ fun StudyFlow(context: Context) {
     var page by remember { mutableStateOf((context as? MainActivity)?.intent?.getStringExtra("widget_page") ?: "Ana Sayfa") }
     var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
+    var topics by remember { mutableStateOf(loadTopics(prefs)) }
+    var showAddTopic by remember { mutableStateOf(false) }
+    var newTopicSubject by remember { mutableStateOf("") }
+    var newTopicTitle by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf("") }
     var durationInput by remember { mutableStateOf(prefs.getInt("focus_duration_minutes", 25).toString()) }
@@ -300,13 +305,42 @@ fun StudyFlow(context: Context) {
                     }
                 }
 
-                "Kütüphane" -> {
-                    Column(Modifier.weight(1f).padding(20.dp)) {
-                        Heading("Kütüphanem", "Çalışma kaynakların")
+
+                "Konular" -> {
+                    Column(Modifier.weight(1f).padding(18.dp)) {
+                        Heading("Konu takibi", "YKS hazırlığını adım adım takip et")
+                        val completed = topics.count { it.status == "Tamamlandı" }
+                        val progress = if (topics.isEmpty()) 0f else completed.toFloat() / topics.size
                         CardBox {
-                            Text("PDF ve notlar", color = White,
-                                fontSize = 18.sp)
-                            Text("Dosya yönetimi alanı", color = Muted)
+                            Text("GENEL İLERLEME", color = Purple, fontSize = 11.sp)
+                            Text("$completed / ${topics.size} konu tamamlandı", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Purple)
+                            Text("Tekrar bekleyen: ${topics.count { it.status == "Tekrar" }}", color = Muted, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { showAddTopic = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Yeni konu ekle") }
+                        Spacer(Modifier.height(10.dp))
+                        if (topics.isEmpty()) {
+                            CardBox { Text("Henüz konu eklenmedi. Ders ve konu ekleyerek takibini başlatabilirsin.", color = Muted) }
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                itemsIndexed(topics) { index, topic ->
+                                    CardBox {
+                                        Text(topic.subject.uppercase(), color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(topic.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("Durum: ${topic.status}", color = Muted, fontSize = 12.sp)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            listOf("Başlanmadı", "Çalışılıyor", "Tekrar", "Tamamlandı").forEach { status ->
+                                                FilterChip(selected = topic.status == status, onClick = {
+                                                    topics = topics.toMutableList().also { it[index] = topic.copy(status = status) }
+                                                    prefs.edit().putString("study_topics", saveTopics(topics)).apply()
+                                                }, label = { Text(when(status) { "Başlanmadı" -> "Yeni"; "Çalışılıyor" -> "Çalış"; "Tekrar" -> "Tekrar"; else -> "Bitti" }, fontSize = 10.sp) })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -344,7 +378,7 @@ fun StudyFlow(context: Context) {
             ) {
                 listOf(
                     "Ana Sayfa", "Plan", "Görevler",
-                    "Odak", "Kütüphane", "Profil"
+                    "Odak", "Konular", "Profil"
                 ).forEach {
                     Column(
                         Modifier
@@ -358,7 +392,7 @@ fun StudyFlow(context: Context) {
                                 "Plan" -> "▦"
                                 "Görevler" -> "✓"
                                 "Odak" -> "◷"
-                                "Kütüphane" -> "▤"
+                                "Konular" -> "▤"
                                 else -> "◎"
                             },
                             color = if (page == it) Purple else Muted,
@@ -372,6 +406,32 @@ fun StudyFlow(context: Context) {
                     }
                 }
             }
+        }
+
+
+        if (showAddTopic) {
+            AlertDialog(
+                onDismissRequest = { showAddTopic = false },
+                title = { Text("Yeni konu ekle") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(value = newTopicSubject, onValueChange = { newTopicSubject = it }, label = { Text("Ders (ör. Matematik)") }, singleLine = true)
+                        OutlinedTextField(value = newTopicTitle, onValueChange = { newTopicTitle = it }, label = { Text("Konu adı") }, singleLine = true)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (newTopicSubject.isNotBlank() && newTopicTitle.isNotBlank()) {
+                            topics = topics + StudyTopic(newTopicSubject.trim(), newTopicTitle.trim())
+                            prefs.edit().putString("study_topics", saveTopics(topics)).apply()
+                        }
+                        newTopicSubject = ""
+                        newTopicTitle = ""
+                        showAddTopic = false
+                    }) { Text("Ekle") }
+                },
+                dismissButton = { TextButton(onClick = { showAddTopic = false }) { Text("Vazgeç") } }
+            )
         }
 
         if (showAdd) {
@@ -469,7 +529,7 @@ fun Home(
             )
         }
 
-        items(listOf("Görevler", "Odak", "Plan", "Kütüphane")) {
+        items(listOf("Görevler", "Odak", "Plan", "Konular")) {
             CardBox {
                 Row(
                     Modifier
@@ -569,4 +629,23 @@ private fun recordStudyDay(prefs: android.content.SharedPreferences) {
     val yesterday = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date(System.currentTimeMillis() - 86400000L)).toInt()
     val streak = if (previous == yesterday) prefs.getInt("streak_days", 0) + 1 else 1
     prefs.edit().putInt("last_study_day", today).putInt("streak_days", streak).apply()
+}
+
+fun saveTopics(topics: List<StudyTopic>): String {
+    val array = JSONArray()
+    topics.forEach { topic ->
+        array.put(JSONObject().put("subject", topic.subject).put("title", topic.title).put("status", topic.status))
+    }
+    return array.toString()
+}
+
+fun loadTopics(prefs: android.content.SharedPreferences): List<StudyTopic> {
+    val raw = prefs.getString("study_topics", null) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { index ->
+            val obj = array.getJSONObject(index)
+            StudyTopic(obj.getString("subject"), obj.getString("title"), obj.optString("status", "Başlanmadı"))
+        }
+    } catch (_: Exception) { emptyList() }
 }

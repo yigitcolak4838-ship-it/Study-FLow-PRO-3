@@ -6,6 +6,8 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 private val Bg = Color(0xFF0B0912)
 private val Panel = Color(0xFF191423)
@@ -54,7 +58,21 @@ fun StudyFlow(context: Context) {
     }
 
     var page by remember { mutableStateOf((context as? MainActivity)?.intent?.getStringExtra("widget_page") ?: "Ana Sayfa") }
-    var xp by remember { mutableIntStateOf(prefs.getInt("xp", 120)) }
+    var profileName by remember { mutableStateOf(prefs.getString("profile_name", "Öğrenci") ?: "Öğrenci") }
+    var importMessage by remember { mutableStateOf("") }
+    val excelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val imported = parseWeeklyExcel(context, uri)
+            if (imported.isNotEmpty()) {
+                tasks = imported
+                prefs.edit().putString("tasks", saveTasks(tasks)).putString("weekly_import_name", "Excel programı").apply()
+                importMessage = "${imported.size} görev içe aktarıldı."
+                refreshStudyFlowWidgets(context)
+            } else {
+                importMessage = "Dosyada okunabilir görev bulunamadı. .xlsx dosyasını kontrol et."
+            }
+        }
+    }
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var topics by remember { mutableStateOf(loadTopics(prefs)) }
     var exams by remember { mutableStateOf(loadMockExams(prefs)) }
@@ -132,16 +150,16 @@ fun StudyFlow(context: Context) {
                 Column(Modifier.weight(1f)) {
                     Text("STUDYFLOW PRO", color = White,
                         fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                    Text("VERSION 3.0", color = Muted, fontSize = 10.sp)
+                    Text("PREMIUM STUDY PLANNER", color = Muted, fontSize = 10.sp)
                 }
 
-                Text("✦ $xp XP", color = Purple,
+                Text("🔥 ${prefs.getInt("streak_days", 0)} gün", color = Purple,
                     fontWeight = FontWeight.Bold)
             }
 
             when (page) {
                 "Ana Sayfa" -> {
-                    Home(tasks, xp, Modifier.weight(1f)) {
+                    Home(tasks, prefs.getInt("streak_days", 0), Modifier.weight(1f)) {
                         page = it
                     }
                 }
@@ -182,10 +200,7 @@ fun StudyFlow(context: Context) {
                                             tasks = tasks.toMutableList().also {
                                                 it[index] = task.copy(done = !wasDone)
                                             }
-                                            if (!wasDone) xp += 10
-
                                             prefs.edit()
-                                                .putInt("xp", xp)
                                                 .putString("tasks", saveTasks(tasks))
                                                 .apply()
                                             if (!wasDone) recordStudyDay(prefs)
@@ -309,12 +324,29 @@ fun StudyFlow(context: Context) {
                 }
 
                 "Plan" -> {
-                    Column(Modifier.weight(1f).padding(20.dp)) {
-                        Heading("Ders programı", "Haftanı düzenle")
-                        CardBox {
-                            Text("Haftalık planın", color = White,
-                                fontSize = 18.sp)
-                            Text("Ders programı alanı", color = Muted)
+                    Column(Modifier.weight(1f).padding(18.dp)) {
+                        Heading("Ders programı", "Haftalık Excel planını içe aktar ve takip et")
+                        Button(onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, modifier = Modifier.fillMaxWidth()) { Text("Excel programı yükle (.xlsx)") }
+                        Text(importMessage.ifBlank { "Yeni haftanın Excel dosyasını seç. İçe aktarma mevcut haftalık görev listesinin yerini alır." }, color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Programa görev ekle") }
+                        Spacer(Modifier.height(10.dp))
+                        if (tasks.isEmpty()) {
+                            CardBox { Text("Henüz haftalık görev yok. Excel dosyanı yükleyerek başlayabilirsin.", color = Muted) }
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                itemsIndexed(tasks) { index, task ->
+                                    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Checkbox(checked = task.done, onCheckedChange = { checked ->
+                                            tasks = tasks.toMutableList().also { it[index] = task.copy(done = checked) }
+                                            prefs.edit().putString("tasks", saveTasks(tasks)).apply()
+                                            if (checked && !task.done) recordStudyDay(prefs)
+                                            refreshStudyFlowWidgets(context)
+                                        })
+                                        Text(task.title, color = if (task.done) Muted else White, modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -407,9 +439,13 @@ fun StudyFlow(context: Context) {
                     Column(Modifier.weight(1f).padding(20.dp)) {
                         Heading("Profilim", "Gelişimini takip et")
                         CardBox {
+                            Text("Profil bilgileri", color = White, fontSize = 20.sp)
+                            OutlinedTextField(value = profileName, onValueChange = { profileName = it }, label = { Text("Adın") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Button(onClick = { prefs.edit().putString("profile_name", profileName.trim().ifBlank { "Öğrenci" }).apply() }) { Text("Profili kaydet") }
                             Text("Çalışma istatistikleri", color = White, fontSize = 20.sp)
                             Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Purple)
                             Text("${tasks.count { it.done }} görev tamamlandı", color = Muted)
+                            Text("${tasks.size} haftalık görev", color = Muted)
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = {
                                 val cal = java.util.Calendar.getInstance()
@@ -611,7 +647,7 @@ fun loadMockExams(prefs: android.content.SharedPreferences): List<MockExam> {
 @Composable
 fun Home(
     tasks: List<Task>,
-    xp: Int,
+    streak: Int,
     modifier: Modifier = Modifier,
     navigate: (String) -> Unit
 ) {
@@ -687,7 +723,7 @@ fun Home(
 
         item {
             CardBox {
-                Text("✦ $xp XP", color = Purple, fontSize = 20.sp)
+                Text("🔥 $streak günlük seri", color = Purple, fontSize = 20.sp)
                 Text("Her gün biraz daha ileri!", color = Muted)
             }
         }
@@ -786,3 +822,62 @@ fun loadTopics(prefs: android.content.SharedPreferences): List<StudyTopic> {
         }
     } catch (_: Exception) { emptyList() }
 }
+
+
+fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
+    return try {
+        val entries = mutableMapOf<String, ByteArray>()
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            ZipInputStream(input).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) entries[entry.name] = zip.readBytes()
+                    entry = zip.nextEntry
+                }
+            }
+        } ?: return emptyList()
+        val factory = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        fun document(path: String) = entries[path]?.let { factory.newDocumentBuilder().parse(it.inputStream()) }
+        val shared = mutableListOf<String>()
+        document("xl/sharedStrings.xml")?.getElementsByTagNameNS("*", "si")?.let { nodes ->
+            for (i in 0 until nodes.length) {
+                val si = nodes.item(i) as org.w3c.dom.Element
+                val texts = si.getElementsByTagNameNS("*", "t")
+                shared += (0 until texts.length).joinToString("") { texts.item(it).textContent }
+            }
+        }
+        val sheet = document("xl/worksheets/sheet1.xml") ?: return emptyList()
+        val rows = sheet.getElementsByTagNameNS("*", "row")
+        val dayNames = setOf("pazartesi", "salı", "sali", "çarşamba", "carsamba", "perşembe", "persembe", "cuma", "cumartesi", "pazar")
+        val result = mutableListOf<Task>()
+        var currentDay = ""
+        for (r in 0 until rows.length) {
+            val cells = (rows.item(r) as org.w3c.dom.Element).getElementsByTagNameNS("*", "c")
+            val values = mutableListOf<String>()
+            for (c in 0 until cells.length) {
+                val cell = cells.item(c) as org.w3c.dom.Element
+                val type = cell.getAttribute("t")
+                val value = when (type) {
+                    "s" -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent?.toIntOrNull()?.let { shared.getOrNull(it) }.orEmpty()
+                    "inlineStr" -> cell.getElementsByTagNameNS("*", "t").let { ts -> (0 until ts.length).joinToString("") { ts.item(it).textContent } }
+                    else -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent.orEmpty()
+                }.trim()
+                if (value.isNotBlank()) values += value
+            }
+            if (values.isEmpty()) continue
+            val day = values.firstOrNull { it.lowercase(java.util.Locale("tr")).trim().trimEnd(':') in dayNames }
+            if (day != null) {
+                currentDay = day.trim().trimEnd(':')
+                values.filterNot { it == day }.filter { it.length > 1 }.forEach { result += Task("$currentDay: $it") }
+            } else if (currentDay.isNotBlank()) {
+                values.filter { it.length > 1 }.forEach { value ->
+                    if (!value.matches(Regex("\\d{1,2}[:.]\\d{2}"))) result += Task("$currentDay: $value")
+                }
+            }
+        }
+        result.distinctBy { it.title.lowercase(java.util.Locale("tr")) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+

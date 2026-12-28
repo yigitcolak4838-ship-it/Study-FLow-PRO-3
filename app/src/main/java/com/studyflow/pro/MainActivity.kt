@@ -158,6 +158,8 @@ fun StudyFlow(context: Context) {
                                                 .putInt("xp", xp)
                                                 .putString("tasks", saveTasks(tasks))
                                                 .apply()
+                                            if (!wasDone) recordStudyDay(prefs)
+                                            refreshStudyFlowWidgets(context)
                                         }
                                     )
 

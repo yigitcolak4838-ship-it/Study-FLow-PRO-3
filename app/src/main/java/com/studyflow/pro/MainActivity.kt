@@ -2,6 +2,8 @@ package com.studyflow.pro
 
 import android.os.Bundle
 import android.content.Context
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -52,9 +54,12 @@ fun StudyFlow(context: Context) {
     var tasks by remember { mutableStateOf(loadTasks(prefs)) }
     var showAdd by remember { mutableStateOf(false) }
     var newTask by remember { mutableStateOf("") }
-    var seconds by remember { mutableIntStateOf(1500) }
+    var durationInput by remember { mutableStateOf(prefs.getInt("focus_duration_minutes", 25).toString()) }
+    var seconds by remember { mutableIntStateOf(prefs.getInt("focus_duration_minutes", 25) * 60) }
     var running by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf("Odaklanma") }
+    val alarmTone = remember { ToneGenerator(AudioManager.STREAM_ALARM, 100) }
+    DisposableEffect(Unit) { onDispose { alarmTone.release() } }
 
     LaunchedEffect(running) {
         while (running && seconds > 0) {
@@ -62,7 +67,12 @@ fun StudyFlow(context: Context) {
             seconds--
             if (seconds % 60 == 0) refreshStudyFlowWidgets(context)
         }
-        if (seconds == 0) { running = false; prefs.edit().remove("focus_end_at").apply(); refreshStudyFlowWidgets(context) }
+        if (seconds == 0) {
+            running = false
+            prefs.edit().remove("focus_end_at").apply()
+            alarmTone.startTone(ToneGenerator.TONE_PROP_ACK, 3500)
+            refreshStudyFlowWidgets(context)
+        }
     }
 
     MaterialTheme(
@@ -194,14 +204,42 @@ fun StudyFlow(context: Context) {
                                     onClick = {
                                         mode = it
                                         running = false
-                                        seconds = if (it == "Mola") 300 else 1500
+                                        seconds = if (it == "Mola") 300 else prefs.getInt("focus_duration_minutes", 25) * 60
                                     },
                                     label = { Text(it) }
                                 )
                             }
                         }
 
-                        Spacer(Modifier.height(45.dp))
+                        Spacer(Modifier.height(18.dp))
+
+                        if (mode == "Odaklanma") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = durationInput,
+                                    onValueChange = { durationInput = it.filter(Char::isDigit).take(3) },
+                                    label = { Text("Süre (dakika)") },
+                                    singleLine = true,
+                                    enabled = !running,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    enabled = !running && (durationInput.toIntOrNull() ?: 0) in 1..180,
+                                    onClick = {
+                                        val minutes = durationInput.toInt()
+                                        prefs.edit().putInt("focus_duration_minutes", minutes).apply()
+                                        seconds = minutes * 60
+                                    }
+                                ) { Text("Uygula") }
+                            }
+                            Text("1–180 dakika arasında seçim yapabilirsin.", color = Muted, fontSize = 11.sp)
+                        }
+
+                        Spacer(Modifier.height(24.dp))
 
                         Box(
                             Modifier
@@ -244,7 +282,7 @@ fun StudyFlow(context: Context) {
 
                         TextButton(onClick = {
                             running = false
-                            seconds = if (mode == "Mola") 300 else 1500
+                            seconds = if (mode == "Mola") 300 else prefs.getInt("focus_duration_minutes", 25) * 60
                         }) {
                             Text("Sıfırla", color = Muted)
                         }

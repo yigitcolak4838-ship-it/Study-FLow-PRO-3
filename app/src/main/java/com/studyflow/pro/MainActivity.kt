@@ -49,11 +49,11 @@ import org.json.JSONObject
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-private val Bg = Color(0xFF090711)
-private val Panel = Color(0xFF171326)
-private val Purple = Color(0xFFAA8BFF)
-private val White = Color(0xFFF8F5FF)
-private val Muted = Color(0xFFB7AEC9)
+private val Bg = Color(0xFF08111F)
+private val Panel = Color(0xFF142238)
+private val Blue = Color(0xFF69B7FF)
+private val White = Color(0xFFF4F8FF)
+private val Muted = Color(0xFF9FB3C8)
 private val Green = Color(0xFF72E0B8)
 
 data class Task(val title: String, val done: Boolean = false, val day: String = "")
@@ -138,7 +138,7 @@ fun StudyFlow(context: Context) {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Purple,
+            primary = Blue,
             background = Bg,
             surface = Panel,
             onSurface = White
@@ -149,7 +149,7 @@ fun StudyFlow(context: Context) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color(0xFF211632), Bg)
+                        listOf(Color(0xFF101E32), Bg)
                     )
                 )
         ) {
@@ -168,12 +168,12 @@ fun StudyFlow(context: Context) {
                     Text("KİŞİSEL ÇALIŞMA ALANIN", color = Muted, fontSize = 9.sp, letterSpacing = 1.4.sp)
                 }
                 Row(
-                    Modifier.background(Color(0xFF241B38), RoundedCornerShape(30.dp)).padding(horizontal = 13.dp, vertical = 9.dp),
+                    Modifier.background(Color(0xFF1B2B43), RoundedCornerShape(30.dp)).padding(horizontal = 13.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("🔥", fontSize = 15.sp)
                     Spacer(Modifier.width(6.dp))
-                    Text("${prefs.getInt("streak_days", 0)} gün", color = Color(0xFFC4A9FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("${prefs.getInt("streak_days", 0)} gün", color = Color(0xFFA8D8FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
 
@@ -302,7 +302,7 @@ fun StudyFlow(context: Context) {
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(mode.uppercase(), color = Purple)
+                                Text(mode.uppercase(), color = Blue)
                                 Text(
                                     "%02d:%02d".format(seconds / 60, seconds % 60),
                                     color = White,
@@ -372,11 +372,11 @@ fun StudyFlow(context: Context) {
                                 dayOrder.filter { grouped.containsKey(it) }.forEach { day ->
                                     item(key = "day-$day") {
                                         Column(
-                                            Modifier.fillMaxWidth().background(Color(0xFF211A31), RoundedCornerShape(18.dp)).padding(12.dp),
+                                            Modifier.fillMaxWidth().background(Color(0xFF172941), RoundedCornerShape(18.dp)).padding(12.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(day.uppercase(java.util.Locale("tr")), color = Purple, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
+                                                Text(day.uppercase(java.util.Locale("tr")), color = Blue, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.1.sp)
                                                 Spacer(Modifier.weight(1f))
                                                 Text("${grouped[day]?.count { it.value.done } ?: 0}/${grouped[day]?.size ?: 0}", color = Muted, fontSize = 11.sp)
                                             }
@@ -416,9 +416,9 @@ fun StudyFlow(context: Context) {
                         } else {
                             val ordered = exams.sortedBy { examDateKey(it.date) }
                             CardBox {
-                                Text("NET GELİŞİM GRAFİĞİ", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("NET GELİŞİM GRAFİĞİ", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                    Text("● TYT", color = Purple, fontSize = 12.sp)
+                                    Text("● TYT", color = Blue, fontSize = 12.sp)
                                     Text("● AYT", color = Green, fontSize = 12.sp)
                                 }
                                 MockExamChart(ordered)
@@ -427,14 +427,14 @@ fun StudyFlow(context: Context) {
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
-                            Text("DENEME GEÇMİŞİ", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("DENEME GEÇMİŞİ", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 itemsIndexed(exams.sortedByDescending { examDateKey(it.date) }) { _, exam ->
                                     CardBox {
                                         Text(exam.name, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                         Text(exam.date, color = Muted, fontSize = 11.sp)
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("TYT: %.2f net".format(exam.tyt), color = Purple)
+                                            Text("TYT: %.2f net".format(exam.tyt), color = Blue)
                                             Text("AYT: %.2f net".format(exam.ayt), color = Green)
                                         }
                                         TextButton(onClick = {
@@ -454,9 +454,9 @@ fun StudyFlow(context: Context) {
                         val completed = topics.count { it.status == "Tamamlandı" }
                         val progress = if (topics.isEmpty()) 0f else completed.toFloat() / topics.size
                         CardBox {
-                            Text("GENEL İLERLEME", color = Purple, fontSize = 11.sp)
+                            Text("GENEL İLERLEME", color = Blue, fontSize = 11.sp)
                             Text("$completed / ${topics.size} konu tamamlandı", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Purple)
+                            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Blue)
                             Text("Tekrar bekleyen: ${topics.count { it.status == "Tekrar" }}", color = Muted, fontSize = 12.sp)
                         }
                         Spacer(Modifier.height(10.dp))
@@ -468,7 +468,7 @@ fun StudyFlow(context: Context) {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                 itemsIndexed(topics) { index, topic ->
                                     CardBox {
-                                        Text(topic.subject.uppercase(), color = Purple, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        Text(topic.subject.uppercase(), color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         Text(topic.title, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                                         Spacer(Modifier.height(8.dp))
                                         Text("Durum: ${topic.status}", color = Muted, fontSize = 12.sp)
@@ -498,7 +498,7 @@ fun StudyFlow(context: Context) {
                                 prefs.edit().putString("profile_name", profileName).apply()
                             }) { Text("Profili kaydet") }
                             Text("Çalışma istatistikleri", color = White, fontSize = 20.sp)
-                            Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Purple)
+                            Text("🔥 ${prefs.getInt("streak_days", 0)} günlük seri", color = Blue)
                             Text("${tasks.count { it.done }} görev tamamlandı", color = Muted)
                             Text("${tasks.size} haftalık görev", color = Muted)
                             val totalFocusMinutes = prefs.getLong("total_focus_seconds", 0L) / 60L
@@ -522,7 +522,7 @@ fun StudyFlow(context: Context) {
 
             NavigationBar(
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = Color(0xFF100D19),
+                containerColor = Color(0xFF08111F),
                 contentColor = White,
                 tonalElevation = 10.dp
             ) {
@@ -551,8 +551,8 @@ fun StudyFlow(context: Context) {
                         alwaysShowLabel = true,
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = White,
-                            selectedTextColor = Color(0xFFD5C4FF),
-                            indicatorColor = Color(0xFF3B2A5B),
+                            selectedTextColor = Color(0xFFB8E2FF),
+                            indicatorColor = Color(0xFF244C70),
                             unselectedIconColor = Muted,
                             unselectedTextColor = Muted
                         )
@@ -665,15 +665,15 @@ fun MockExamChart(exams: List<MockExam>) {
         }
         for (grid in 0..4) {
             val y = top + (bottom-top) * grid / 4f
-            drawLine(Color(0xFF40364F), Offset(left,y), Offset(right,y), 1f)
+            drawLine(Color(0xFF344B63), Offset(left,y), Offset(right,y), 1f)
         }
         val tytPoints = exams.mapIndexed { i,e -> point(i,e.tyt) }
         val aytPoints = exams.mapIndexed { i,e -> point(i,e.ayt) }
         for (i in 0 until exams.size-1) {
-            drawLine(Purple, tytPoints[i], tytPoints[i+1], 4f)
+            drawLine(Blue, tytPoints[i], tytPoints[i+1], 4f)
             drawLine(Green, aytPoints[i], aytPoints[i+1], 4f)
         }
-        tytPoints.forEach { drawCircle(Purple, 5f, it) }
+        tytPoints.forEach { drawCircle(Blue, 5f, it) }
         aytPoints.forEach { drawCircle(Green, 5f, it) }
     }
 }
@@ -719,7 +719,7 @@ fun Home(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("MERHABA, $profileName", color = Color(0xFFC3A9FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("MERHABA, $profileName", color = Color(0xFF9DD4FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                 Text("Bugün senin günün. ✨", color = White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Hedeflerine küçük adımlarla yaklaş.", color = Muted, fontSize = 13.sp)
             }
@@ -731,12 +731,12 @@ fun Home(
                 colors = CardDefaults.cardColors(containerColor = Color.Transparent)
             ) {
                 Column(
-                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF493078), Color(0xFF241A3B), Color(0xFF191326)))).padding(21.dp),
+                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF254D78), Color(0xFF192D46), Color(0xFF142238)))).padding(21.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("GÜNLÜK İLERLEME", color = Color(0xFFD6C5FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text("GÜNLÜK İLERLEME", color = Color(0xFFC5E7FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                             Text("Ritmini koru.", color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         }
                         Box(Modifier.size(58.dp).background(Color(0x33FFFFFF), CircleShape), contentAlignment = Alignment.Center) {
@@ -746,11 +746,11 @@ fun Home(
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth().height(8.dp),
-                        color = Color(0xFFC5A8FF),
-                        trackColor = Color(0xFF594477)
+                        color = Color(0xFF9DD4FF),
+                        trackColor = Color(0xFF365A7A)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$completed / ${tasks.size} görev tamamlandı", color = Color(0xFFE1D8F4), fontSize = 12.sp)
+                        Text("$completed / ${tasks.size} görev tamamlandı", color = Color(0xFFDCEBFA), fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
                         Text("🔥 $streak günlük seri", color = Color(0xFFFFD58A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -783,15 +783,15 @@ fun Home(
                     .clickable { navigate(destination) }.padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(42.dp).background(Color(0xFF2A2040), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                    Text(icon, color = Color(0xFFC1A4FF), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Box(Modifier.size(42.dp).background(Color(0xFF1B304A), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Text(icon, color = Color(0xFFA8D8FF), fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(13.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(destination, color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(when(destination) { "Plan" -> "Haftalık programını düzenle"; "Görevler" -> "Yapılacaklarını tamamla"; "Odak" -> "Dikkatini tek noktaya topla"; "Konular" -> "Konu ilerlemeni takip et"; else -> "Deneme sonuçlarını karşılaştır" }, color = Muted, fontSize = 11.sp)
                 }
-                Text("›", color = Purple, fontSize = 26.sp)
+                Text("›", color = Blue, fontSize = 26.sp)
             }
         }
     }

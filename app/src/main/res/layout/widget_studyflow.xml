@@ -22,7 +22,7 @@
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="STUDYFLOW"
-            android:textColor="#D5C4FF"
+            android:textColor="#B8E2FF"
             android:textSize="10sp"
             android:letterSpacing="0.12"
             android:textStyle="bold" />
@@ -30,7 +30,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="PRO"
-            android:textColor="#A88AFF"
+            android:textColor="#69B7FF"
             android:textSize="9sp"
             android:textStyle="bold"
             android:background="@drawable/widget_pill"
@@ -45,7 +45,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="11dp"
         android:layout_marginBottom="8dp"
-        android:background="#3B3150" />
+        android:background="#29445F" />
 
     <TextView
         android:id="@+id/widget_body"
@@ -54,7 +54,7 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:text="Yükleniyor..."
-        android:textColor="#FFFFFF"
+        android:textColor="#F4F8FF"
         android:textSize="14sp"
         android:lineSpacingExtra="3dp"
         android:maxLines="5"

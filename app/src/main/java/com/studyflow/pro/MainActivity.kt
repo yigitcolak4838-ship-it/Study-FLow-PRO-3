@@ -94,10 +94,12 @@ fun StudyFlow(context: Context) {
         }
     }
     var topics by remember {
-        mutableStateOf(loadTopics(prefs).ifEmpty {
-            TopicCatalog.defaultTopics().also { seeded ->
-                prefs.edit().putString("study_topics", saveTopics(seeded)).apply()
-            }
+        mutableStateOf(loadTopics(prefs).let { existing ->
+            if (!prefs.getBoolean("tyt_catalog_seeded", false)) {
+                (existing + TopicCatalog.defaultTopics()).distinctBy { "${it.subject}|${it.title}" }.also { seeded ->
+                    prefs.edit().putString("study_topics", saveTopics(seeded)).putBoolean("tyt_catalog_seeded", true).apply()
+                }
+            } else existing
         })
     }
     var exams by remember { mutableStateOf(loadMockExams(prefs)) }
@@ -458,7 +460,7 @@ fun StudyFlow(context: Context) {
 
                 "Konular" -> {
                     Column(Modifier.weight(1f).padding(18.dp)) {
-                        Heading("Konu takibi", "YKS hazırlığını adım adım takip et")
+                        Heading("TYT konu takibi", "Maarif Modeli 9. ve 10. sınıf kazanımlarını takip et")
                         val completed = topics.count { it.status == "Tamamlandı" }
                         val progress = if (topics.isEmpty()) 0f else completed.toFloat() / topics.size
                         CardBox {

@@ -27,7 +27,7 @@ private fun renderStudyFlowWidget(context: Context, manager: AppWidgetManager, i
                         (if (item.optBoolean("done")) "✓ " else "○ ") + item.optString("title")
                     }
                     if (todays.isEmpty()) "$today için görev yok. Haftalık planını kontrol et."
-                    else lines.joinToString("\\n") + "\\n\\n" + todays.count { it.optBoolean("done") } + "/" + todays.size + " tamamlandı"
+                    else lines.joinToString("\n") + "\n\n" + todays.count { it.optBoolean("done") } + "/" + todays.size + " tamamlandı"
                 } catch (_: Exception) { "Görevlerin yüklenemedi. Uygulamayı aç." }
             }
             "countdown" -> {

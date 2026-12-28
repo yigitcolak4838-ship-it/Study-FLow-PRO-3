@@ -93,7 +93,13 @@ fun StudyFlow(context: Context) {
             }
         }
     }
-    var topics by remember { mutableStateOf(loadTopics(prefs)) }
+    var topics by remember {
+        mutableStateOf(loadTopics(prefs).ifEmpty {
+            TopicCatalog.defaultTopics().also { seeded ->
+                prefs.edit().putString("study_topics", saveTopics(seeded)).apply()
+            }
+        })
+    }
     var exams by remember { mutableStateOf(loadMockExams(prefs)) }
     var showAddExam by remember { mutableStateOf(false) }
     var examName by remember { mutableStateOf("") }

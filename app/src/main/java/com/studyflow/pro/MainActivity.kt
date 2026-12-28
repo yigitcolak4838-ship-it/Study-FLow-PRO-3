@@ -369,9 +369,8 @@ fun StudyFlow(context: Context) {
                                     Text("● AYT", color = Green, fontSize = 12.sp)
                                 }
                                 MockExamChart(ordered)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(ordered.first().date, color = Muted, fontSize = 10.sp)
-                                    if (ordered.size > 1) Text(ordered.last().date, color = Muted, fontSize = 10.sp)
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    ordered.forEach { exam -> Text(exam.date, color = Muted, fontSize = 10.sp) }
                                 }
                             }
                             Spacer(Modifier.height(10.dp))
@@ -849,29 +848,40 @@ fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
         val sheet = document("xl/worksheets/sheet1.xml") ?: return emptyList()
         val rows = sheet.getElementsByTagNameNS("*", "row")
         val dayNames = setOf("pazartesi", "salı", "sali", "çarşamba", "carsamba", "perşembe", "persembe", "cuma", "cumartesi", "pazar")
+        fun columnIndex(reference: String): Int {
+            val letters = reference.takeWhile { it.isLetter() }.uppercase(java.util.Locale.US)
+            return letters.fold(0) { acc, ch -> acc * 26 + (ch - 'A' + 1) } - 1
+        }
+        fun cellText(cell: org.w3c.dom.Element): String {
+            val type = cell.getAttribute("t")
+            return when (type) {
+                "s" -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent?.toIntOrNull()?.let { shared.getOrNull(it) }.orEmpty()
+                "inlineStr" -> cell.getElementsByTagNameNS("*", "t").let { ts -> (0 until ts.length).joinToString("") { ts.item(it).textContent } }
+                else -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent.orEmpty()
+            }.trim()
+        }
+        val dayByColumn = mutableMapOf<Int, String>()
         val result = mutableListOf<Task>()
-        var currentDay = ""
         for (r in 0 until rows.length) {
             val cells = (rows.item(r) as org.w3c.dom.Element).getElementsByTagNameNS("*", "c")
-            val values = mutableListOf<String>()
-            for (c in 0 until cells.length) {
-                val cell = cells.item(c) as org.w3c.dom.Element
-                val type = cell.getAttribute("t")
-                val value = when (type) {
-                    "s" -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent?.toIntOrNull()?.let { shared.getOrNull(it) }.orEmpty()
-                    "inlineStr" -> cell.getElementsByTagNameNS("*", "t").let { ts -> (0 until ts.length).joinToString("") { ts.item(it).textContent } }
-                    else -> cell.getElementsByTagNameNS("*", "v").item(0)?.textContent.orEmpty()
-                }.trim()
-                if (value.isNotBlank()) values += value
+            val rowValues = (0 until cells.length).mapNotNull { index ->
+                val cell = cells.item(index) as org.w3c.dom.Element
+                val value = cellText(cell)
+                if (value.isBlank()) null else columnIndex(cell.getAttribute("r")) to value
             }
-            if (values.isEmpty()) continue
-            val day = values.firstOrNull { it.lowercase(java.util.Locale("tr")).trim().trimEnd(':') in dayNames }
-            if (day != null) {
-                currentDay = day.trim().trimEnd(':')
-                values.filterNot { it == day }.filter { it.length > 1 }.forEach { result += Task("$currentDay: $it") }
-            } else if (currentDay.isNotBlank()) {
-                values.filter { it.length > 1 }.forEach { value ->
-                    if (!value.matches(Regex("\\d{1,2}[:.]\\d{2}"))) result += Task("$currentDay: $value")
+            if (rowValues.isEmpty()) continue
+            if (dayByColumn.isEmpty()) {
+                rowValues.forEach { (column, value) ->
+                    val normalized = value.lowercase(java.util.Locale("tr")).trim().trimEnd(':')
+                    if (normalized in dayNames) dayByColumn[column] = value.trim().trimEnd(':')
+                }
+                if (dayByColumn.isNotEmpty()) continue
+            }
+            rowValues.forEach { (column, value) ->
+                val day = dayByColumn[column] ?: return@forEach
+                val timeOnly = value.length in 4..5 && value.count { it == ':' || it == '.' } == 1
+                if (value.lowercase(java.util.Locale("tr")).trim().trimEnd(':') !in dayNames && !timeOnly) {
+                    result += Task("$day: $value")
                 }
             }
         }
@@ -880,4 +890,3 @@ fun parseWeeklyExcel(context: Context, uri: android.net.Uri): List<Task> {
         emptyList()
     }
 }
-
